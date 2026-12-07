@@ -19,11 +19,16 @@ int pattern_weight(int count, int open_ends) {
 	if (count >= 5) return 500000;
 	if (open_ends == 0) return 0;
 	switch (count) {
-		case 4: return (open_ends == 2) ? 80000 : 12000;
-		case 3: return (open_ends == 2) ? 6000 : 800;
-		case 2: return (open_ends == 2) ? 350 : 60;
-		case 1: return (open_ends == 2) ? 15 : 3;
-		default: return 0;
+		case 4:
+			return (open_ends == 2) ? 80000 : 12000;
+		case 3:
+			return (open_ends == 2) ? 6000 : 800;
+		case 2:
+			return (open_ends == 2) ? 350 : 60;
+		case 1:
+			return (open_ends == 2) ? 15 : 3;
+		default:
+			return 0;
 	}
 }
 
@@ -96,7 +101,7 @@ std::vector<Move> ordered_candidates(const Board& board, Mark current) {
 	return moves;
 }
 
-}  // namespace
+}	 // namespace
 
 MinimaxStrategy::MinimaxStrategy(int depth, bool use_alpha_beta)
 		: max_depth(depth), use_alpha_beta(use_alpha_beta) {}
@@ -114,8 +119,8 @@ int MinimaxStrategy::score_move_local(const Board& board, Move move,
 	int attack = local_line_score(board, move, perspective);
 	int defense = local_line_score(board, move, opp);
 	constexpr int kCenter = Board::SIZE / 2;
-	int center = std::max(
-			0, Board::SIZE - (std::abs(move.row - kCenter) + std::abs(move.col - kCenter)));
+	int center = std::max(0, Board::SIZE - (std::abs(move.row - kCenter) +
+																					std::abs(move.col - kCenter)));
 	return attack + static_cast<int>(0.9 * defense) + center;
 }
 
@@ -132,10 +137,10 @@ int MinimaxStrategy::negamax(Board& board, int depth, int alpha, int beta,
 
 	for (Move m : moves) {
 		board.place(m, current);
-		int score = board.is_winning_move(m, current)
-										? (kWinScore - ply)
-										: -negamax(board, depth - 1, -beta, -alpha, next, ply + 1,
-															 nodes);
+		int score =
+				board.is_winning_move(m, current)
+						? (kWinScore - ply)
+						: -negamax(board, depth - 1, -beta, -alpha, next, ply + 1, nodes);
 		board.undo(m);
 
 		if (score > best) best = score;
@@ -152,7 +157,8 @@ SearchResult MinimaxStrategy::search_with_stats(const Board& board, Mark mark) {
 	SearchResult res;
 
 	std::ostringstream name;
-	name << (use_alpha_beta ? "AlphaBeta" : "Minimax") << "(d=" << max_depth << ")";
+	name << (use_alpha_beta ? "AlphaBeta" : "Minimax") << "(d=" << max_depth
+			 << ")";
 	res.algo_name = name.str();
 
 	auto moves = ordered_candidates(board, mark);
@@ -173,9 +179,10 @@ SearchResult MinimaxStrategy::search_with_stats(const Board& board, Mark mark) {
 
 	for (Move m : moves) {
 		work.place(m, mark);
-		int score = work.is_winning_move(m, mark)
-										? kWinScore
-										: -negamax(work, max_depth - 1, -beta, -alpha, opp, 1, nodes);
+		int score =
+				work.is_winning_move(m, mark)
+						? kWinScore
+						: -negamax(work, max_depth - 1, -beta, -alpha, opp, 1, nodes);
 		work.undo(m);
 
 		MoveStat st;
@@ -192,10 +199,9 @@ SearchResult MinimaxStrategy::search_with_stats(const Board& board, Mark mark) {
 		}
 	}
 
-	std::sort(stats.begin(), stats.end(),
-						[](const MoveStat& a, const MoveStat& b) {
-							return a.eval > b.eval;
-						});
+	std::sort(
+			stats.begin(), stats.end(),
+			[](const MoveStat& a, const MoveStat& b) { return a.eval > b.eval; });
 	if (stats.size() > 8) stats.resize(8);
 
 	auto t1 = std::chrono::steady_clock::now();

@@ -124,7 +124,8 @@ void run_serve_mode() {
 									<< std::flush;
 				continue;
 			}
-			if (board_status(b) != "ongoing" || !b.place({r, c}, parse_mark(mark_str))) {
+			if (board_status(b) != "ongoing" ||
+					!b.place({r, c}, parse_mark(mark_str))) {
 				std::cout << "{\"ok\":false,\"error\":\"Illegal move\"}\n"
 									<< std::flush;
 				continue;
@@ -145,7 +146,8 @@ void run_serve_mode() {
 			}
 			if (board_status(b) != "ongoing") {
 				std::ostringstream oss;
-				oss << "{\"ok\":true,\"move\":[-1,-1],\"nodes\":0,\"time_ms\":0,\"eval\":0,\"top_moves\":[],";
+				oss << "{\"ok\":true,\"move\":[-1,-1],\"nodes\":0,\"time_ms\":0,"
+							 "\"eval\":0,\"top_moves\":[],";
 				write_board_fields(oss, b);
 				oss << "}";
 				std::cout << oss.str() << "\n" << std::flush;
@@ -172,8 +174,7 @@ void run_serve_mode() {
 				double uct_safe = std::isfinite(st.uct) ? st.uct : 9999.0;
 				oss << "{\"row\":" << st.move.row << ",\"col\":" << st.move.col
 						<< ",\"visits\":" << st.visits << ",\"wins\":" << st.wins
-						<< ",\"win_rate\":"
-						<< (st.visits > 0 ? st.wins / st.visits : 0.0)
+						<< ",\"win_rate\":" << (st.visits > 0 ? st.wins / st.visits : 0.0)
 						<< ",\"uct\":" << uct_safe << ",\"eval\":" << st.eval << "}";
 			}
 			oss << "],";
@@ -234,7 +235,8 @@ MatchupStats run_matchup(const std::string& p1_spec, const std::string& p2_spec,
 
 			Mark w = b.get_winner();
 			std::lock_guard<std::mutex> lock(mtx);
-			if (w == Mark::EMPTY) ++draws;
+			if (w == Mark::EMPTY)
+				++draws;
 			else if ((w == Mark::X && p1_is_x) || (w == Mark::O && !p1_is_x))
 				++p1_wins;
 			else
@@ -260,10 +262,12 @@ MatchupStats run_matchup(const std::string& p1_spec, const std::string& p2_spec,
 	ms.draws = draws;
 	ms.p1_avg_ms = p1_moves > 0 ? p1_time / static_cast<double>(p1_moves) : 0.0;
 	ms.p2_avg_ms = p2_moves > 0 ? p2_time / static_cast<double>(p2_moves) : 0.0;
-	ms.p1_avg_nodes =
-			p1_moves > 0 ? static_cast<double>(p1_nodes) / static_cast<double>(p1_moves) : 0.0;
-	ms.p2_avg_nodes =
-			p2_moves > 0 ? static_cast<double>(p2_nodes) / static_cast<double>(p2_moves) : 0.0;
+	ms.p1_avg_nodes = p1_moves > 0 ? static_cast<double>(p1_nodes) /
+																			 static_cast<double>(p1_moves)
+																 : 0.0;
+	ms.p2_avg_nodes = p2_moves > 0 ? static_cast<double>(p2_nodes) /
+																			 static_cast<double>(p2_moves)
+																 : 0.0;
 	return ms;
 }
 
@@ -283,12 +287,8 @@ void run_pruning_benchmark(const std::string& out_csv) {
 	out << "algo,depth,nodes,time_ms,best_move,eval\n";
 
 	std::vector<std::pair<std::string, int>> configs = {
-			{"minimax", 2},
-			{"alphabeta", 2},
-			{"minimax", 3},
-			{"alphabeta", 3},
-			{"minimax", 4},
-			{"alphabeta", 4},
+			{"minimax", 2},		{"alphabeta", 2}, {"minimax", 3},
+			{"alphabeta", 3}, {"minimax", 4},		{"alphabeta", 4},
 	};
 	for (const auto& [algo, depth] : configs) {
 		auto s = create_strategy(algo + ":" + std::to_string(depth), 42);
@@ -298,8 +298,7 @@ void run_pruning_benchmark(const std::string& out_csv) {
 				<< r.best_move.col << "," << r.eval << "\n";
 		if (!out_csv.empty()) {
 			std::cout << "[pruning] " << algo << " d=" << depth
-								<< " -> nodes=" << r.nodes << ", time=" << r.time_ms
-								<< " ms\n";
+								<< " -> nodes=" << r.nodes << ", time=" << r.time_ms << " ms\n";
 		}
 	}
 }
@@ -311,7 +310,8 @@ void run_uct_sweep(int games, int threads, const std::string& opp,
 
 	std::ofstream ofs(out_csv);
 	std::ostream& out = out_csv.empty() ? std::cout : ofs;
-	out << "rollout,c,iterations,opponent,games,wins,draws,losses,win_rate,score_rate,avg_time_ms\n";
+	out << "rollout,c,iterations,opponent,games,wins,draws,losses,win_rate,score_"
+				 "rate,avg_time_ms\n";
 
 	for (double c : cs) {
 		for (int iters : iters_list) {
@@ -333,7 +333,7 @@ void run_uct_sweep(int games, int threads, const std::string& opp,
 	}
 }
 
-}  // namespace
+}	 // namespace
 
 int main(int argc, char* argv[]) {
 	// Fast-path for --serve and --exp modes (preserving argparse for -f/--first)
@@ -354,14 +354,20 @@ int main(int argc, char* argv[]) {
 
 		for (int i = 3; i < argc; ++i) {
 			std::string arg = argv[i];
-			if (arg == "--p1" && i + 1 < argc) p1 = argv[++i];
-			else if (arg == "--p2" && i + 1 < argc) p2 = argv[++i];
-			else if (arg == "--opp" && i + 1 < argc) opp = argv[++i];
-			else if (arg == "--rollout" && i + 1 < argc) rollout = argv[++i];
-			else if (arg == "--games" && i + 1 < argc) games = std::stoi(argv[++i]);
+			if (arg == "--p1" && i + 1 < argc)
+				p1 = argv[++i];
+			else if (arg == "--p2" && i + 1 < argc)
+				p2 = argv[++i];
+			else if (arg == "--opp" && i + 1 < argc)
+				opp = argv[++i];
+			else if (arg == "--rollout" && i + 1 < argc)
+				rollout = argv[++i];
+			else if (arg == "--games" && i + 1 < argc)
+				games = std::stoi(argv[++i]);
 			else if (arg == "--threads" && i + 1 < argc)
 				threads = std::stoi(argv[++i]);
-			else if (arg == "--out" && i + 1 < argc) out_csv = argv[++i];
+			else if (arg == "--out" && i + 1 < argc)
+				out_csv = argv[++i];
 		}
 
 		if (exp_type == "pruning") {

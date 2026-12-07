@@ -50,7 +50,8 @@ std::vector<Move> select_candidates(const Board& board, Mark player, int radius,
 	std::sort(scored.begin(), scored.end(),
 						[](const auto& a, const auto& b) { return a.first > b.first; });
 
-	// Neu co nuoc thang ngay thi chi giu nuoc thang; neu co nuoc chan 4 thi chi giu cac nuoc chan
+	// Neu co nuoc thang ngay thi chi giu nuoc thang; neu co nuoc chan 4 thi chi
+	// giu cac nuoc chan
 	Board tmp = board;
 	for (const auto& [sc, m] : scored) {
 		if (sc < kWinMoveThreshold) break;
@@ -131,7 +132,8 @@ double rollout_random(Board state, Mark current_player, std::mt19937& rng) {
 	return 0.5;
 }
 
-// Rollout heuristic: chon nuoc tot theo heuristic cuc bo + danh gia tai chan troi
+// Rollout heuristic: chon nuoc tot theo heuristic cuc bo + danh gia tai chan
+// troi
 double rollout_heuristic(Board state, Mark current_player, std::mt19937& rng) {
 	constexpr int kMaxSteps = 6;
 	std::uniform_real_distribution<double> prob(0.0, 1.0);
@@ -149,7 +151,8 @@ double rollout_heuristic(Board state, Mark current_player, std::mt19937& rng) {
 		int sc2 = std::numeric_limits<int>::min();
 
 		for (size_t i = 0; i < moves.size(); ++i) {
-			int sc = MinimaxStrategy::score_move_local(state, moves[i], current_player);
+			int sc =
+					MinimaxStrategy::score_move_local(state, moves[i], current_player);
 			if (sc > sc1) {
 				sc2 = sc1;
 				best2_idx = best1_idx;
@@ -194,7 +197,7 @@ double rollout_heuristic(Board state, Mark current_player, std::mt19937& rng) {
 	return (current_player == Mark::X) ? p : (1.0 - p);
 }
 
-}  // namespace
+}	 // namespace
 
 UCTStrategy::UCTStrategy(int iterations, double exploration_constant,
 												 UctRolloutMode rollout_mode)

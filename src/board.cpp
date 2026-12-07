@@ -7,7 +7,7 @@
 namespace {
 constexpr int kDr[4] = {0, 1, 1, -1};
 constexpr int kDc[4] = {1, 0, 1, 1};
-}  // namespace
+}	 // namespace
 
 Board::Board() {
 	for (auto& row : grid) {
@@ -152,9 +152,12 @@ std::string Board::to_string() const {
 	s.reserve(SIZE * SIZE);
 	for (int r = 0; r < SIZE; ++r) {
 		for (int c = 0; c < SIZE; ++c) {
-			if (grid[r][c] == Mark::X) s.push_back('X');
-			else if (grid[r][c] == Mark::O) s.push_back('O');
-			else s.push_back('.');
+			if (grid[r][c] == Mark::X)
+				s.push_back('X');
+			else if (grid[r][c] == Mark::O)
+				s.push_back('O');
+			else
+				s.push_back('.');
 		}
 	}
 	return s;
@@ -166,10 +169,14 @@ bool Board::from_string(const std::string& state) {
 		int r = i / SIZE;
 		int c = i % SIZE;
 		char ch = state[i];
-		if (ch == 'X' || ch == 'x') grid[r][c] = Mark::X;
-		else if (ch == 'O' || ch == 'o') grid[r][c] = Mark::O;
-		else if (ch == '.') grid[r][c] = Mark::EMPTY;
-		else return false;
+		if (ch == 'X' || ch == 'x')
+			grid[r][c] = Mark::X;
+		else if (ch == 'O' || ch == 'o')
+			grid[r][c] = Mark::O;
+		else if (ch == '.')
+			grid[r][c] = Mark::EMPTY;
+		else
+			return false;
 	}
 	return true;
 }

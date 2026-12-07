@@ -17,7 +17,7 @@ struct MoveStat {
 
 struct SearchResult {
 	Move best_move{-1, -1};
-	double eval = 0.0;  // Score from X's perspective
+	double eval = 0.0;	// Score from X's perspective
 	uint64_t nodes = 0;
 	double time_ms = 0.0;
 	std::string algo_name;
