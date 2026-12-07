@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tic-Tac-Toe 30×30 (5-in-a-row) — Minimax / Alpha-Beta &amp; MCTS-UCT Demo</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #273449;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --x-color: #f87171;
+    --o-color: #38bdf8;
+    --win-bg: rgba(34, 197, 94, 0.25);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 12px 24px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  header h1 { margin: 0; font-size: 1.15rem; }
+  header .sub { color: var(--muted); font-size: 0.85rem; }
+
+  main {
+    display: grid;
+    grid-template-columns: auto 360px;
+    gap: 20px;
+    padding: 16px 20px;
+    max-width: 1360px;
+    width: 100%;
+    margin: 0 auto;
+    align-items: start;
+  }
+  @media (max-width: 1120px) {
+    main { grid-template-columns: 1fr; justify-items: center; }
+  }
+
+  .board-column {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    max-width: 100%;
+  }
+  .eval-wrap {
+    width: 100%;
+    max-width: 780px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.85rem;
+  }
+  .eval-bar {
+    flex: 1;
+    height: 14px;
+    background: #0284c7;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+  }
+  .eval-x {
+    background: linear-gradient(90deg, #b91c1c, #ef4444);
+    transition: width 0.3s ease;
+    width: 50%;
+  }
+
+  .board-card {
+    background: var(--panel);
+    padding: 10px;
+    border-radius: 12px;
+    border: 2px solid var(--border);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+    max-width: 95vw;
+    overflow: auto;
+  }
+  .grid-wrap {
+    display: grid;
+    grid-template-columns: 22px repeat(30, 22px);
+    grid-template-rows: 18px repeat(30, 22px);
+    gap: 2px;
+    align-items: center;
+    justify-items: center;
+  }
+  .coord {
+    font-size: 0.65rem;
+    color: var(--muted);
+    user-select: none;
+  }
+  .cell {
+    width: 100%;
+    height: 100%;
+    background: #162033;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    font-weight: 800;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .cell:hover:not(.occupied) {
+    background: #23324d;
+    border-color: var(--accent);
+  }
+  .cell.occupied { cursor: default; }
+  .cell.mark-x { color: var(--x-color); }
+  .cell.mark-o { color: var(--o-color); }
+  .cell.last-move {
+    border-color: #f59e0b;
+    box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.6);
+  }
+  .cell.win-cell {
+    background: var(--win-bg);
+    border-color: #22c55e;
+  }
+  .cell.hint-cell {
+    border-color: #22c55e;
+    box-shadow: inset 0 0 0 2px rgba(34, 197, 94, 0.8);
+  }
+
+  .status-bar {
+    width: 100%;
+    max-width: 780px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.92rem;
+  }
+  .badge {
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .badge-idle { background: rgba(148, 163, 184, 0.2); color: #e2e8f0; border: 1px solid #64748b; }
+  .badge-warn { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid #f59e0b; }
+
+  .sidebar { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .card h2 {
+    margin: 0 0 10px 0;
+    font-size: 0.95rem;
+    color: var(--accent);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  select, input[type="number"] {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 0.85rem;
+  }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  button {
+    flex: 1;
+    min-width: 82px;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover:not(:disabled) { background: #334155; border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  button.primary:hover:not(:disabled) { background: #0369a1; }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .metric {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px;
+    text-align: center;
+  }
+  .metric .val { font-size: 0.95rem; font-weight: 700; color: #fff; }
+  .metric .lbl { font-size: 0.72rem; color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  th, td { padding: 5px 6px; border-bottom: 1px solid var(--border); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  tr:first-child td { color: #86efac; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Tic-Tac-Toe 30×30 (5 quân thẳng hàng) — AI Demo</h1>
+    <div class="sub">Minimax / Alpha-Beta &amp; MCTS-UCT (C++20 Engine) &bull; Người vs Máy &amp; AI vs AI</div>
+  </div>
+  <div id="thinkingBadge" class="badge badge-idle">Sẵn sàng</div>
+</header>
+
+<main>
+  <div class="board-column">
+    <div class="eval-wrap">
+      <span style="color:var(--x-color);font-weight:700;">X</span>
+      <div class="eval-bar"><div id="evalX" class="eval-x"></div></div>
+      <span style="color:var(--o-color);font-weight:700;">O</span>
+      <span id="evalText" style="min-width:60px;text-align:right;color:var(--muted);">0</span>
+    </div>
+
+    <div class="board-card">
+      <div id="boardGrid" class="grid-wrap"></div>
+    </div>
+
+    <div class="status-bar">
+      <span id="statusText">Lượt đi: X</span>
+      <span id="moveCount" style="color:var(--muted);font-size:0.82rem;">Nước: 0</span>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="card">
+      <h2>Chế độ chơi &amp; Điều khiển</h2>
+      <div class="row">
+        <label style="grid-column: span 2;">
+          Chế độ
+          <select id="gameMode">
+            <option value="human_x">Người (X) vs Máy (O)</option>
+            <option value="human_o">Máy (X) vs Người (O)</option>
+            <option value="ai_vs_ai">Máy (X) vs Máy (O)</option>
+            <option value="human_vs_human">Người vs Người</option>
+          </select>
+        </label>
+      </div>
+      <div class="btn-group">
+        <button id="btnNew" class="primary">Ván mới</button>
+        <button id="btnUndo">Đi lại</button>
+        <button id="btnHint">Gợi ý AI</button>
+        <button id="btnAuto" style="display:none;">Chạy AI vs AI</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Cấu hình AI</h2>
+      <div class="row">
+        <label>
+          Thuật toán (Máy chính / O)
+          <select id="algoO">
+            <option value="alphabeta">Minimax + Alpha-Beta</option>
+            <option value="minimax">Minimax thuần</option>
+            <option value="mcts_heuristic" selected>MCTS-UCT + Heuristic Rollout</option>
+            <option value="mcts_random">MCTS-UCT + Random Rollout</option>
+            <option value="random">Random</option>
+          </select>
+        </label>
+        <label>
+          Thuật toán X (khi AI vs AI)
+          <select id="algoX">
+            <option value="alphabeta" selected>Minimax + Alpha-Beta</option>
+            <option value="minimax">Minimax thuần</option>
+            <option value="mcts_heuristic">MCTS-UCT + Heuristic Rollout</option>
+            <option value="mcts_random">MCTS-UCT + Random Rollout</option>
+            <option value="random">Random</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>
+          Minimax / Alpha-Beta Depth
+          <input id="abDepth" type="number" min="1" max="4" value="3" />
+        </label>
+        <label>
+          MCTS Iterations
+          <input id="mctsIters" type="number" min="100" max="5000" step="100" value="1500" />
+        </label>
+      </div>
+      <div class="row">
+        <label style="grid-column: span 2;">
+          Hằng số UCT (c) — UCT(i) = Wᵢ/Nᵢ + c·√(ln Nₚ / Nᵢ)
+          <input id="mctsC" type="number" min="0.1" max="5" step="0.1" value="1.4" />
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>AI Inspector <span id="lastAlgo" style="font-size:0.75rem;color:var(--muted);font-weight:400;">—</span></h2>
+      <div class="metrics">
+        <div class="metric"><div id="mMove" class="val">—</div><div class="lbl">Nước chọn</div></div>
+        <div class="metric"><div id="mNodes" class="val">—</div><div class="lbl">Nodes / Iters</div></div>
+        <div class="metric"><div id="mTime" class="val">—</div><div class="lbl">Thời gian</div></div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Ô (r, c)</th>
+            <th>N (Visits)</th>
+            <th>W/N (hoặc Eval)</th>
+            <th>UCT</th>
+          </tr>
+        </thead>
+        <tbody id="topMovesBody">
+          <tr><td colspan="4" style="text-align:center;color:var(--muted);">Chưa có dữ liệu tìm kiếm</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+const BOARD_SIZE = 30;
+const EMPTY_BOARD = ".".repeat(BOARD_SIZE * BOARD_SIZE);
+let state = {
+  board: EMPTY_BOARD,
+  turn: "X",
+  status: "ongoing",
+  winningLine: [],
+  lastMove: null,
+  hintMove: null,
+  history: [],
+  busy: false,
+  autoRunning: false
+};
+
+function renderBoard() {
+  const grid = document.getElementById("boardGrid");
+  grid.innerHTML = "";
+  const winSet = new Set(state.winningLine.map(([r, c]) => `${r},${c}`));
+
+  grid.appendChild(document.createElement("div"));
+  for (let c = 0; c < BOARD_SIZE; c++) {
+    const lbl = document.createElement("div");
+    lbl.className = "coord";
+    lbl.textContent = c;
+    grid.appendChild(lbl);
+  }
+
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    const rlbl = document.createElement("div");
+    rlbl.className = "coord";
+    rlbl.textContent = r;
+    grid.appendChild(rlbl);
+
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      const ch = state.board[r * BOARD_SIZE + c];
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      if (ch === "X") { cell.textContent = "X"; cell.classList.add("occupied", "mark-x"); }
+      if (ch === "O") { cell.textContent = "O"; cell.classList.add("occupied", "mark-o"); }
+      if (state.lastMove && state.lastMove[0] === r && state.lastMove[1] === c) {
+        cell.classList.add("last-move");
+      }
+      if (winSet.has(`${r},${c}`)) {
+        cell.classList.add("win-cell");
+      }
+      if (state.hintMove && state.hintMove[0] === r && state.hintMove[1] === c) {
+        cell.classList.add("hint-cell");
+      }
+      cell.addEventListener("click", () => onCellClick(r, c));
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function updateEvalBar(scoreX) {
+  const prob = 1 / (1 + Math.exp(-scoreX / 4000));
+  document.getElementById("evalX").style.width = `${(prob * 100).toFixed(1)}%`;
+  const sign = scoreX > 0 ? "+" : "";
+  document.getElementById("evalText").textContent = `${sign}${Math.round(scoreX)}`;
+}
+
+function updateStatusUI() {
+  const el = document.getElementById("statusText");
+  const placed = [...state.board].filter(ch => ch !== ".").length;
+  document.getElementById("moveCount").textContent = `Nước: ${placed}`;
+
+  if (state.status === "x_win") el.textContent = "Kết thúc: X THẮNG (5 quân thẳng hàng)!";
+  else if (state.status === "o_win") el.textContent = "Kết thúc: O THẮNG (5 quân thẳng hàng)!";
+  else if (state.status === "draw") el.textContent = "Kết thúc: HÒA!";
+  else el.textContent = `Lượt đi: ${state.turn}`;
+}
+
+function setThinking(busy, label = "") {
+  state.busy = busy;
+  const badge = document.getElementById("thinkingBadge");
+  if (busy) {
+    badge.className = "badge badge-warn";
+    badge.textContent = label || "AI đang suy nghĩ...";
+  } else {
+    badge.className = "badge badge-idle";
+    badge.textContent = "Sẵn sàng";
+  }
+}
+
+function isHumanTurn() {
+  const mode = document.getElementById("gameMode").value;
+  if (mode === "human_vs_human") return true;
+  if (mode === "human_x") return state.turn === "X";
+  if (mode === "human_o") return state.turn === "O";
+  return false;
+}
+
+function buildSpec(mark) {
+  const mode = document.getElementById("gameMode").value;
+  const algo = (mode === "ai_vs_ai" && mark === "X")
+    ? document.getElementById("algoX").value
+    : document.getElementById("algoO").value;
+  if (algo === "random") return "random";
+  if (algo === "minimax" || algo === "alphabeta") {
+    return `${algo}:${document.getElementById("abDepth").value}`;
+  }
+  const iters = document.getElementById("mctsIters").value;
+  const c = document.getElementById("mctsC").value;
+  return `${algo}:${iters}:${c}`;
+}
+
+async function postApi(url, payload) {
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  return resp.json();
+}
+
+function renderInspector(data) {
+  document.getElementById("lastAlgo").textContent = data.algo || "—";
+  document.getElementById("mMove").textContent = data.move ? `(${data.move[0]}, ${data.move[1]})` : "—";
+  document.getElementById("mNodes").textContent = data.nodes != null ? data.nodes.toLocaleString() : "—";
+  document.getElementById("mTime").textContent = data.time_ms != null ? `${data.time_ms.toFixed(1)} ms` : "—";
+
+  const tbody = document.getElementById("topMovesBody");
+  tbody.innerHTML = "";
+  const list = data.top_moves || [];
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);">Không có dữ liệu</td></tr>`;
+    return;
+  }
+  for (const item of list) {
+    const tr = document.createElement("tr");
+    const isMcts = item.visits > 0;
+    tr.innerHTML = `
+      <td>(${item.row}, ${item.col})</td>
+      <td>${isMcts ? item.visits : "—"}</td>
+      <td>${isMcts ? (item.win_rate * 100).toFixed(1) + "%" : item.eval.toFixed(0)}</td>
+      <td>${isMcts ? item.uct.toFixed(3) : "—"}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+async function onCellClick(r, c) {
+  if (state.busy || state.status !== "ongoing" || !isHumanTurn()) return;
+  if (state.board[r * BOARD_SIZE + c] !== ".") return;
+
+  state.history.push({ board: state.board, turn: state.turn, lastMove: state.lastMove });
+  setThinking(true, "Đang đánh...");
+  const data = await postApi("/api/apply", { board: state.board, row: r, col: c, mark: state.turn });
+  setThinking(false);
+  if (!data.ok) return;
+
+  state.board = data.board;
+  state.turn = state.turn === "X" ? "O" : "X";
+  state.status = data.status;
+  state.winningLine = data.winning_line || [];
+  state.lastMove = [r, c];
+  state.hintMove = null;
+  updateEvalBar(data.static_eval || 0);
+  updateStatusUI();
+  renderBoard();
+
+  if (state.status === "ongoing" && !isHumanTurn() && document.getElementById("gameMode").value !== "ai_vs_ai") {
+    await triggerAiMove();
+  }
+}
+
+async function triggerAiMove() {
+  if (state.busy || state.status !== "ongoing") return;
+  const spec = buildSpec(state.turn);
+  state.history.push({ board: state.board, turn: state.turn, lastMove: state.lastMove });
+  setThinking(true, `AI (${state.turn}) đang tính...`);
+  const data = await postApi("/api/search", { board: state.board, mark: state.turn, spec });
+  setThinking(false);
+  if (!data.ok) return;
+
+  state.board = data.board;
+  state.turn = state.turn === "X" ? "O" : "X";
+  state.status = data.status;
+  state.winningLine = data.winning_line || [];
+  state.lastMove = data.move;
+  state.hintMove = null;
+  updateEvalBar(data.eval ?? data.static_eval ?? 0);
+  renderInspector(data);
+  updateStatusUI();
+  renderBoard();
+}
+
+function updateAutoBtn() {
+  const mode = document.getElementById("gameMode").value;
+  const btn = document.getElementById("btnAuto");
+  btn.style.display = mode === "ai_vs_ai" ? "inline-block" : "none";
+  btn.textContent = state.autoRunning ? "Tạm dừng" : "Chạy AI vs AI";
+}
+
+async function runAutoLoop() {
+  while (state.autoRunning && state.status === "ongoing") {
+    await triggerAiMove();
+    await new Promise(r => setTimeout(r, 250));
+  }
+  state.autoRunning = false;
+  updateAutoBtn();
+}
+
+async function newGame() {
+  state.autoRunning = false;
+  updateAutoBtn();
+  state.board = EMPTY_BOARD;
+  state.turn = "X";
+  state.status = "ongoing";
+  state.winningLine = [];
+  state.lastMove = null;
+  state.hintMove = null;
+  state.history = [];
+  updateEvalBar(0);
+  updateStatusUI();
+  renderBoard();
+  document.getElementById("topMovesBody").innerHTML =
+    `<tr><td colspan="4" style="text-align:center;color:var(--muted);">Chưa có dữ liệu tìm kiếm</td></tr>`;
+
+  if (!isHumanTurn() && document.getElementById("gameMode").value !== "ai_vs_ai") {
+    await triggerAiMove();
+  }
+}
+
+document.getElementById("btnNew").addEventListener("click", newGame);
+document.getElementById("gameMode").addEventListener("change", () => {
+  state.autoRunning = false;
+  updateAutoBtn();
+  if (state.status === "ongoing" && !isHumanTurn() && document.getElementById("gameMode").value !== "ai_vs_ai") {
+    triggerAiMove();
+  }
+});
+document.getElementById("btnAuto").addEventListener("click", () => {
+  state.autoRunning = !state.autoRunning;
+  updateAutoBtn();
+  if (state.autoRunning) runAutoLoop();
+});
+document.getElementById("btnUndo").addEventListener("click", async () => {
+  if (state.busy || state.history.length === 0) return;
+  state.autoRunning = false;
+  updateAutoBtn();
+  const mode = document.getElementById("gameMode").value;
+  const steps = (mode === "human_x" || mode === "human_o") && state.history.length >= 2 ? 2 : 1;
+  let prev = null;
+  for (let i = 0; i < steps; i++) prev = state.history.pop();
+  if (!prev) return;
+  state.board = prev.board;
+  state.turn = prev.turn;
+  state.lastMove = prev.lastMove;
+  state.status = "ongoing";
+  state.winningLine = [];
+  state.hintMove = null;
+  const data = await postApi("/api/state", { board: state.board });
+  if (data.ok) updateEvalBar(data.static_eval || 0);
+  updateStatusUI();
+  renderBoard();
+});
+document.getElementById("btnHint").addEventListener("click", async () => {
+  if (state.busy || state.status !== "ongoing") return;
+  const spec = buildSpec(state.turn);
+  setThinking(true, "Đang tìm gợi ý...");
+  const data = await postApi("/api/search", { board: state.board, mark: state.turn, spec });
+  setThinking(false);
+  if (!data.ok) return;
+  state.hintMove = data.move;
+  renderInspector(data);
+  renderBoard();
+});
+
+newGame();
+</script>
+</body>
+</html>

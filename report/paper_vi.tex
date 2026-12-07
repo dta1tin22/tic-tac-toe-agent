@@ -1,0 +1,402 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{vietnam}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{hyperref}
+\usepackage{cite}
+\usepackage{xcolor}
+
+\renewcommand{\IEEEkeywordsname}{Từ khóa}
+\renewcommand{\abstractname}{Tóm tắt}
+\renewcommand{\tablename}{BẢNG}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\refname}{TÀI LIỆU THAM KHẢO}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\title{Tìm Kiếm Đối Kháng và Monte Carlo Tree Search với UCT cho Trò Chơi Tic-Tac-Toe 3$\times$3 và 5 Quân Thẳng Hàng}
+
+\author{
+  \IEEEauthorblockN{Họ và Tên Sinh Viên}
+  \IEEEauthorblockA{
+    Trường Đại học Công nghệ (UET) \\
+    Đại học Quốc gia Hà Nội \\
+    Email: student@vnu.edu.vn
+  }
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Trò chơi đối kháng là bài toán chuẩn kinh điển để nghiên cứu hiệu quả tìm kiếm và ra quyết định dưới điều kiện bất định trong Trí tuệ Nhân tạo. Báo cáo này khảo sát và so sánh hai hướng tiếp cận chính: tìm kiếm đối kháng cổ điển---gồm Minimax kết hợp cắt tỉa Alpha-Beta và hàm lượng giá theo mẫu cờ---với Monte Carlo Tree Search sử dụng công thức UCT (MCTS-UCT) trên cả bàn cờ chuẩn $3\times 3$ và bàn cờ $30\times 30$ (5 quân thẳng hàng). Chúng tôi xây dựng engine C++20 đa luồng hỗ trợ Minimax thuần, Alpha-Beta, MCTS-UCT với rollout ngẫu nhiên và rollout heuristic. Kết quả thực nghiệm qua hàng trăm ván đấu đổi lượt cho thấy ba điểm nổi bật: (1) cắt tỉa Alpha-Beta giảm tới 99,4\% số nút duyệt ở độ sâu 4 (từ 67.560 xuống 379 nút) nhưng vẫn giữ nguyên giá trị tối ưu; (2) MCTS-UCT đạt 0 trận thua (0/100) trước cả đối thủ ngẫu nhiên lẫn Minimax tối ưu trên bàn $3\times 3$; và (3) trên bàn $30\times 30$, thay rollout ngẫu nhiên bằng rollout heuristic giúp tăng tỷ lệ thắng trước Alpha-Beta độ sâu 3 từ 0\% (0/50) lên 96\% (48/50) ở 1.000 iterations ($c=1{,}4$), và đạt 100\% trước cả Alpha-Beta độ sâu 3 (20/20) lẫn độ sâu 4 (10/10) ở 1.500 iterations ($c=0{,}5$).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Minimax, Cắt tỉa Alpha-Beta, Monte Carlo Tree Search, UCT, Rollout Heuristic, Tic-Tac-Toe, Gomoku.
+\end{IEEEkeywords}
+
+\section{Giới Thiệu}
+Các trò chơi bàn cờ hai người chơi, tổng bằng không, thông tin đầy đủ từ lâu đã là môi trường chuẩn để đánh giá các thuật toán tìm kiếm trong Trí tuệ Nhân tạo (AI). Các thuật toán duyệt cây cổ điển như Minimax kết hợp cắt tỉa Alpha-Beta dựa trên việc duyệt cạn đến độ sâu định trước kèm hàm lượng giá tĩnh đặc thù miền bài toán~\cite{knuth1975}. Dù chính xác và nhanh trên bàn cờ nhỏ, hiệu năng của chúng suy giảm mạnh khi hệ số phân nhánh $b$ tăng lớn do độ phức tạp tăng theo hàm mũ $O(b^d)$ (hoặc $O(b^{d/2})$ khi sắp xếp nước đi tốt với Alpha-Beta).
+
+Monte Carlo Tree Search (MCTS), đặc biệt khi kết hợp với công thức Upper Confidence Bound applied to Trees (UCT)~\cite{kocsis2006}, mang lại cách tiếp cận tìm kiếm bất đối xứng theo thời gian thực, tập trung tài nguyên vào các nhánh tiềm năng mà không cần duyệt toàn bộ cây. Tuy nhiên, sức mạnh thực tế của MCTS phụ thuộc lớn vào hai yếu tố: hằng số khám phá $c$ cân bằng giữa khai thác và khám phá, cùng chất lượng của chiến lược mô phỏng (rollout) tại nút lá~\cite{browne2012}.
+
+Trong nghiên cứu này, chúng tôi thực nghiệm trên cả Tic-Tac-Toe $3\times 3$ và Tic-Tac-Toe $30\times 30$ (5 quân thẳng hàng) để trả lời 4 câu hỏi nghiên cứu (RQ):
+\begin{itemize}
+  \item \textbf{RQ1:} Cắt tỉa Alpha-Beta giảm được bao nhiêu số nút duyệt so với Minimax thuần trên bàn cờ $30\times 30$ (5 quân thẳng hàng)?
+  \item \textbf{RQ2:} MCTS-UCT có thực sự không bao giờ thua trên Tic-Tac-Toe $3\times 3$ hay không, và mở rộng lên bàn $30\times 30$ như thế nào?
+  \item \textbf{RQ3:} Hằng số khám phá $c \in \{0{,}5; 1{,}0; 1{,}4; 2{,}0\}$ và số vòng lặp (iterations) ảnh hưởng ra sao đến tỷ lệ thắng của MCTS-UCT?
+  \item \textbf{RQ4:} Rollout heuristic cải thiện sức mạnh MCTS-UCT bao nhiêu so với rollout ngẫu nhiên, và điều này liên hệ gì đến mạng giá trị (Value Network)?
+\end{itemize}
+
+\section{Phát Biểu Bài Toán}
+Ta mô hình hóa bài toán Tic-Tac-Toe tổng quát kích thước $N \times N$ thắng khi đủ $K$ quân thẳng hàng như một trò chơi tất định, hai người chơi, tổng bằng không, thông tin đầy đủ gồm bộ 7 thành phần:
+\begin{equation}
+  G = \langle S, P, s_0, A, T, \text{Terminal}, u \rangle,
+\end{equation}
+trong đó:
+\begin{itemize}
+  \item $S = \{\text{X}, \text{O}, \emptyset\}^{N \times N}$ là tập hữu hạn các trạng thái bàn cờ, với $s_0$ là trạng thái trống ban đầu.
+  \item $P = \{\text{X}, \text{O}\}$ là tập hai người chơi đánh luân phiên, X đi trước.
+  \item $A(s) = \{(r, c) \in \{0,\dots,N-1\}^2 \mid s[r][c] = \emptyset\}$ là tập các nước đi hợp lệ tại trạng thái $s$.
+  \item $T(s, a)$ là hàm chuyển trạng thái khi đặt quân của người đang đến lượt vào ô $a = (r, c)$.
+  \item $\text{Terminal}(s)$ đúng khi một bên tạo được ít nhất $K$ quân liên tiếp theo hàng ngang, cột dọc hoặc hai đường chéo, hoặc khi $A(s) = \emptyset$ (hòa).
+  \item $u(s) \in \{+1, 0, -1\}$ là hàm lợi ích kết thúc theo góc nhìn của X (+1 nếu X thắng, 0 nếu hòa, $-1$ nếu O thắng). Trong MCTS, phần thưởng được quy đổi về đoạn $[0, 1]$ tương ứng $1{,}0$ (thắng), $0{,}5$ (hòa) và $0{,}0$ (thua).
+\end{itemize}
+
+Chúng tôi đánh giá trên hai cấu hình bàn cờ:
+\begin{enumerate}
+  \item \textbf{Tic-Tac-Toe chuẩn $3\times 3$ ($N=3, K=3$):} Hệ số phân nhánh $b \le 9$, độ sâu tối đa $d \le 9$, dưới $9! = 362.880$ chuỗi ván đấu. Nếu cả hai chơi tối ưu, ván đấu luôn hòa ($u = 0$).
+  \item \textbf{Bàn cờ lớn $30\times 30$ (5 quân thẳng hàng, $N=30, K=5$):} Hệ số phân nhánh ban đầu $b = 900$ và cận trên không gian trạng thái $3^{900} \approx 10^{429}$. Không thể duyệt vét cạn mà bắt buộc phải giới hạn vùng ứng viên và dùng hàm lượng giá heuristic.
+\end{enumerate}
+
+\section{Phương Pháp}
+
+\subsection{Minimax, Cắt Tỉa Alpha-Beta và Hàm Lượng Giá}
+Do trò chơi có tổng bằng không ($u_{\text{O}}(s) = -u_{\text{X}}(s)$), thuật toán Minimax được cài đặt gọn dưới dạng tương đương \emph{Negamax}:
+\begin{equation}
+  V(s, d, p) =
+  \begin{cases}
+    +\infty - \text{ply}, & \text{nếu } p \text{ thắng}, \\
+    0, & \text{nếu hòa}, \\
+    h(s, p), & \text{nếu } d = 0, \\
+    \max\limits_{a \in A'(s)}\! -V(T(s,a), d\!-\!1, \bar{p}), & \text{ngược lại},
+  \end{cases}
+\end{equation}
+với $\bar{p}$ là đối thủ của $p$ và $A'(s) \subseteq A(s)$ là tập nước đi ứng viên cục bộ.
+
+\textbf{Cắt tỉa Alpha-Beta và thu hẹp vùng ứng viên:} Để tìm kiếm hiệu quả trên bàn $30\times 30$, ta chỉ xét các ô trống nằm trong bán kính Chebyshev $r=2$ quanh các quân đã đặt (nếu bàn trống thì đánh ô trung tâm $(15,15)$), sắp xếp giảm dần theo điểm chiến thuật cục bộ $h_{\text{local}}(s, a, p)$ và giữ tối đa $B = 16$ ứng viên tốt nhất. Trong quá trình duyệt Negamax, cặp cận $[\alpha, \beta]$ lưu điểm đảm bảo tối thiểu của bên tối đa hóa và cận trên của đối thủ; ngay khi $\alpha \ge \beta$, các nhánh anh em còn lại bị cắt bỏ mà không làm sai lệch giá trị Minimax chính xác. Cả Minimax thuần và Alpha-Beta đều duyệt trên cùng một cây ứng viên để phép so sánh số nút phản ánh đúng hiệu quả cắt tỉa.
+
+\textbf{Hàm lượng giá Heuristic:} Tại nút lá $d=0$, trạng thái $s$ được đánh giá theo góc nhìn của người chơi $p$ \emph{sắp đi nước tiếp theo} bằng cách đếm các chuỗi quân liên tiếp trên 4 hướng (ngang, dọc, chéo chính, chéo phụ) cùng số đầu hở $e \in \{0, 1, 2\}$:
+\begin{equation}
+  h(s, p) = \lfloor 1{,}15 \cdot \Phi(s, p) \rfloor - \Phi(s, \bar{p}),
+\end{equation}
+trong đó $\Phi(s, m)$ là tổng trọng số mẫu cờ $w(\ell, e)$ (Bảng~\ref{tab:weights}) cộng điểm ưu tiên nhẹ gần tâm bàn cờ. Hệ số tempo $1{,}15\times$ phản ánh lợi thế chủ động của bên sắp đi tại chân trời tìm kiếm, giúp loại bỏ lỗi chân trời ở độ sâu lẻ (chẳng hạn bỏ qua việc chặn hàng 3 mở của đối thủ). Điểm cục bộ dùng để sắp xếp nước đi là $h_{\text{local}}(s, a, p) = \phi(s, a, p) + 0{,}9\,\phi(s, a, \bar{p}) + \text{center}(a)$. Việc kiểm tra thắng sau mỗi nước đánh chỉ quét 4 hướng đi qua ô vừa đặt với độ phức tạp $O(1)$.
+
+\begin{table}[t]
+\centering
+\caption{Bảng Trọng Số Mẫu Cờ $w(\ell, e)$ của Hàm Lượng Giá Heuristic}
+\label{tab:weights}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Mẫu cờ (độ dài chuỗi $\ell$) & Hai đầu mở ($e=2$) & Một đầu mở ($e=1$) \\
+\midrule
+5 quân liên tiếp ($\ell \ge 5$) & 500.000 & 500.000 \\
+4 quân liên tiếp ($\ell = 4$)   & 80.000  & 12.000  \\
+3 quân liên tiếp ($\ell = 3$)   & 6.000   & 800     \\
+2 quân liên tiếp ($\ell = 2$)   & 350     & 60      \\
+1 quân đơn ($\ell = 1$)         & 15      & 3       \\
+Bị chặn cả 2 đầu ($e = 0$)      & \multicolumn{2}{c}{0} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Thuật Toán MCTS-UCT}
+MCTS xây dựng cây quyết định bất đối xứng qua $M$ vòng lặp. Khi đi xuống cây, mỗi nút con $i$ của nút cha $p$ được tính điểm theo công thức UCT~\cite{kocsis2006}:
+\begin{equation}
+  \text{UCT}(i) = \underbrace{\frac{W_i}{N_i}}_{\text{Khai thác}} + \underbrace{c \sqrt{\frac{\ln N_p}{N_i}}}_{\text{Khám phá}},
+  \label{eq:uct}
+\end{equation}
+trong đó $W_i$ là tổng điểm thắng tích lũy tại nút $i$, $N_i$ là số lần thăm nút $i$, $N_p$ là số lần thăm nút cha $p$, và $c > 0$ là hằng số cân bằng khám phá (giá trị lý thuyết $c = \sqrt{2} \approx 1{,}414$ khi phần thưởng thuộc $[0,1]$). Các nút chưa được thăm ($N_i = 0$) nhận điểm $+\infty$ để ưu tiên mở rộng.
+
+\textbf{Cơ sở toán học của $\sqrt{\cdot}$ và $\ln N_p$:} Công thức~\eqref{eq:uct} xuất phát từ thuật toán UCB1 cho bài toán Multi-Armed Bandit~\cite{auer2002}. Theo bất đẳng thức Hoeffding, xác suất trung bình thực nghiệm $\hat{\mu}_i = W_i/N_i$ lệch quá $\epsilon$ so với kỳ vọng thực $\mu_i$ bị chặn trên bởi $P(|\hat{\mu}_i - \mu_i| \ge \epsilon) \le 2\exp(-2N_i\epsilon^2)$. Chọn mức xác suất đuôi bằng $N_p^{-2}$ ta thu được bán kính tin cậy $\epsilon = \sqrt{(\ln N_p)/N_i}$. Vì vậy, căn bậc hai thể hiện độ bất định giảm theo $O(1/\sqrt{N_i})$, còn $\ln N_p$ tăng chậm đảm bảo hối tiếc tăng theo logarit và mọi nhánh vẫn được kiểm tra lại khi $N_p$ tăng đủ lớn.
+
+Mỗi vòng lặp MCTS gồm 4 bước chuẩn (Thuật toán~\ref{alg:mcts}):
+\begin{enumerate}
+  \item \textbf{Selection (Lựa chọn):} Từ gốc, liên tục chọn nút con có $\text{UCT}(i)$ lớn nhất đến khi gặp nút còn nước chưa mở rộng hoặc trạng thái kết thúc.
+  \item \textbf{Expansion (Mở rộng):} Lấy một nước chưa thử và tạo nút con tương ứng trong cây.
+  \item \textbf{Simulation (Mô phỏng / Rollout):} Ước lượng xác suất thắng $r \in [0, 1]$ từ nút mới bằng rollout ngẫu nhiên hoặc rollout heuristic.
+  \item \textbf{Backpropagation (Cập nhật ngược):} Đi ngược lên gốc, tăng $N_v \leftarrow N_v + 1$ và cộng phần thưởng đúng theo góc nhìn người vừa đi tại nút $v$.
+\end{enumerate}
+Sau $M$ vòng lặp, thuật toán chọn nước có \emph{số lần thăm lớn nhất} $\arg\max_i N_i$ (nếu bằng nhau thì so $W_i$). Tại nút gốc, hệ thống cũng kiểm tra nhanh nước thắng ngay hoặc chặn 4 bắt buộc trong $O(|A'|)$.
+
+\begin{algorithm}[t]
+\caption{Quy trình tìm kiếm MCTS-UCT}
+\label{alg:mcts}
+\KwIn{Trạng thái gốc $s_0$, người chơi $p$, số vòng $M$, hằng số $c$}
+\KwOut{Nước đi chọn $a^*$}
+Khởi tạo nút gốc $v_0$ với tập ứng viên $A'(s_0)$\;
+\For{$t = 1$ \KwTo $M$}{
+  $v \leftarrow v_0$, $s \leftarrow s_0$\;
+  \While{$v$ đã mở rộng hết \textbf{và} $v$ có nút con}{
+    $v \leftarrow \arg\max_{i \in \text{con}(v)} \left(\frac{W_i}{N_i} + c\sqrt{\frac{\ln N_v}{N_i}}\right)$\;
+    $s \leftarrow T(s, v.\text{move})$\;
+  }
+  \If{$s$ chưa kết thúc \textbf{và} $v$ còn nước chưa thử}{
+    Lấy nước $a$ từ $v.\text{untried}$;\ $s \leftarrow T(s, a)$\;
+    Tạo nút con $v'$ với $A'(s)$, gắn vào $v$, gán $v \leftarrow v'$\;
+  }
+  $r_{\text{X}} \leftarrow \text{Rollout}(s)$ \tcp*{Xác suất X thắng $\in [0,1]$}
+  \While{$v \neq \text{null}$}{
+    $N_v \leftarrow N_v + 1$\;
+    $W_v \leftarrow W_v + (r_{\text{X}} \text{ nếu } v.\text{player}=\text{X} \text{ ngược lại } 1 - r_{\text{X}})$\;
+    $v \leftarrow v.\text{parent}$\;
+  }
+}
+\Return $\arg\max_{i \in \text{con}(v_0)} N_i$\;
+\end{algorithm}
+
+\subsection{Rollout Ngẫu Nhiên và Rollout Heuristic}
+Chúng tôi cài đặt và đối chiếu hai chiến lược mô phỏng:
+\begin{itemize}
+  \item \textbf{Rollout ngẫu nhiên:} Xáo trộn ngẫu nhiên các ô trống kề quân đã đặt ($r=1$) và đánh tối đa 24 nước, dừng ngay khi có bên đủ 5 quân (trả về $1{,}0$ hoặc $0{,}0$), nếu hết bước mà chưa phân thắng bại thì trả về $0{,}5$.
+  \item \textbf{Rollout heuristic:} Giữ nguyên công thức UCT chuẩn và kết hợp 3 cải tiến gọn nhẹ:
+  (i) \emph{Sắp xếp và cắt tỉa nước bắt buộc khi mở rộng}: giữ top 12/10 nước tốt nhất tại gốc/nút con theo $h_{\text{local}}$, và nếu có nước thắng ngay hoặc chặn 4 bắt buộc thì chỉ mở rộng các nước bắt buộc đó;
+  (ii) \emph{Mô phỏng 6 bước cập nhật biên tăng dần}: chọn nước có điểm cục bộ cao nhất (với xác suất 8\% chọn nước tốt thứ hai khi không có đe dọa lớn để tăng đa dạng), sau mỗi nước chỉ cập nhật tối đa 8 ô trống xung quanh thay vì quét lại toàn bàn $30\times 30$; và
+  (iii) \emph{Lượng giá tại chân trời}: quy đổi điểm bàn cờ ở cuối rollout về xác suất thắng qua hàm sigmoid:
+  \begin{equation}
+    r_p = \sigma\!\left(\frac{h(s, p)}{T}\right) = \frac{1}{1 + \exp(-h(s, p)/T)}, \quad T = 2000.
+  \end{equation}
+\end{itemize}
+
+\section{Thiết Lập Thực Nghiệm}
+Toàn bộ thực nghiệm trên bàn $30\times 30$ được chạy trên engine C++20 biên dịch với \texttt{g++ -O3 -pthread} trên CPU Intel Core i5-9300H (8 luồng, 2,40 GHz, hệ điều hành Linux). Thí nghiệm kiểm chứng trên bàn $3\times 3$ được chạy bằng Python~3 trước đối thủ ngẫu nhiên và Minimax tối ưu (có ghi nhớ trạng thái).
+
+Để loại bỏ thiên lệch đi trước, mọi cặp đấu đều tự động đổi lượt đi trước (X/O) đều nhau giữa hai bên. Các kịch bản thực nghiệm gồm:
+\begin{enumerate}
+  \item \textbf{Đo cắt tỉa Minimax vs. Alpha-Beta:} Chạy ở độ sâu $d \in \{2, 3, 4\}$ trên cùng thế cờ trung cuộc 6 quân quanh tâm bàn cờ.
+  \item \textbf{Kiểm chứng không thua trên $3\times 3$:} 100 ván/cấu hình của MCTS-UCT ($c=\sqrt{2}$, $M \in \{100, 500, 1000, 2000, 3000\}$) gặp Random và Minimax tối ưu.
+  \item \textbf{Khảo sát tham số UCT ($30\times 30$):} 50 ván/điểm trên lưới $c \in \{0{,}5; 1{,}0; 1{,}4; 2{,}0\}$ và $M \in \{100, 300, 500, 1000\}$ đấu với Alpha-Beta độ sâu 3 (tổng 800 ván), kèm đối kháng ở $M=1500$ với Alpha-Beta độ sâu 3 (20 ván/điểm) và độ sâu 4 (10 ván/điểm).
+  \item \textbf{So sánh Rollout ngẫu nhiên vs. Heuristic ($30\times 30$):} 50 ván/cặp đấu giữa \texttt{mcts\_random}, \texttt{mcts\_heuristic}, \texttt{alphabeta:3} và \texttt{random}.
+\end{enumerate}
+
+\section{Kết Quả Thực Nghiệm}
+
+\subsection{So Sánh Số Nút Duyệt Minimax và Alpha-Beta}
+Bảng~\ref{tab:pruning} trình bày số nút duyệt và thời gian chạy trên thế cờ trung cuộc 6 quân. Ở cả ba độ sâu, hai thuật toán trả về cùng nước đi tốt nhất $(17,15)$ và cùng điểm lượng giá, chứng tỏ cài đặt cắt tỉa chính xác. Alpha-Beta giảm được \textbf{82,7\%} số nút ở độ sâu 2, \textbf{93,0\%} ở độ sâu 3 và \textbf{99,4\%} ở độ sâu 4 (tăng tốc gấp $23{,}5\times$).
+
+\begin{table}[t]
+\centering
+\caption{So Sánh Số Nút và Thời Gian: Minimax vs. Alpha-Beta}
+\label{tab:pruning}
+\begin{tabular}{@{}lcrrrr@{}}
+\toprule
+Thuật toán & Depth & Số nút & Giảm & Thời gian (ms) & Eval \\
+\midrule
+Minimax    & 2 & 272    & ---     & 6,45     & 7.511 \\
+Alpha-Beta & 2 & 47     & 82,7\%  & 3,83     & 7.511 \\
+\midrule
+Minimax    & 3 & 4.293  & ---     & 87,23    & 999.998 \\
+Alpha-Beta & 3 & 301    & 93,0\%  & 12,85    & 999.998 \\
+\midrule
+Minimax    & 4 & 67.560 & ---     & 1.367,13 & 999.998 \\
+Alpha-Beta & 4 & 379    & 99,4\%  & 58,07    & 999.998 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Bảng Thắng / Hòa / Thua của MCTS trên $3\times 3$ và $30\times 30$}
+Bảng~\ref{tab:wdl} tổng hợp kết quả thắng/hòa/thua của MCTS-UCT. Trên bàn $3\times 3$, MCTS-UCT đạt \textbf{0 trận thua} trước Random từ 500 iterations (93T--7H--0B) và đạt \textbf{0 trận thua trước Minimax tối ưu} từ 2.000 iterations trở lên (0T--100H--0B), kiểm chứng bằng thực nghiệm rằng thuật toán không bao giờ thua trên $3\times 3$. Trên bàn $30\times 30$, cả hai biến thể rollout đều thắng trắng Random 50--0, nhưng chỉ \texttt{mcts\_heuristic} đủ mạnh để đánh bại Alpha-Beta.
+
+\begin{table}[t]
+\centering
+\caption{Bảng Thắng / Hòa / Thua của MCTS-UCT ($c = 1{,}4$)}
+\label{tab:wdl}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Bàn cờ & Cặp đấu (MCTS vs. Đối thủ) & Ván & T & H & B \\
+\midrule
+$3\times 3$ & MCTS(100) vs. Random          & 100 & 89 & 7   & 4 \\
+$3\times 3$ & MCTS(500) vs. Random          & 100 & 93 & 7   & 0 \\
+$3\times 3$ & MCTS(1000) vs. Random         & 100 & 95 & 5   & 0 \\
+$3\times 3$ & MCTS(500) vs. Minimax tối ưu  & 100 & 0  & 96  & 4 \\
+$3\times 3$ & MCTS(2000) vs. Minimax tối ưu & 100 & 0  & 100 & 0 \\
+$3\times 3$ & MCTS(3000) vs. Minimax tối ưu & 100 & 0  & 100 & 0 \\
+\midrule
+$30\times 30$ & MCTS-Rand(1000) vs. Random  & 50  & 50 & 0   & 0 \\
+$30\times 30$ & MCTS-Heur(1000) vs. Random  & 50  & 50 & 0   & 0 \\
+$30\times 30$ & AlphaBeta(d=3) vs. Random   & 50  & 50 & 0   & 0 \\
+$30\times 30$ & MCTS-Rand(1000) vs. AB(d=3) & 50  & 0  & 0   & 50 \\
+$30\times 30$ & MCTS-Heur(1000) vs. AB(d=3) & 50  & 48 & 0   & 2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Ảnh Hưởng của Hằng Số $c$ và Số Iteration}
+Hình~\ref{fig:uct_sweep} biểu diễn tỷ lệ thắng của \texttt{mcts\_heuristic} trước \texttt{alphabeta:3} (50 ván/điểm) theo số iteration ứng với 4 giá trị $c \in \{0{,}5; 1{,}0; 1{,}4; 2{,}0\}$. Có thể thấy rõ hai vùng hành vi:
+\begin{itemize}
+  \item \textbf{Ngân sách nhỏ ($M \in \{100, 300\}$):} Hằng số nhỏ $c = 0{,}5$ vượt trội rõ rệt (82\% so với 22\% của $c=1{,}4$ tại $M=300$) vì ưu tiên khai thác sâu các nhánh có heuristic tốt thay vì dàn trải ít lượt thăm cho nhiều nhánh yếu.
+  \item \textbf{Ngân sách lớn ($M = 1000$):} Cả 4 hằng số đều hội tụ lên mức thắng 90--96\%, trong đó $c = 1{,}4$ đạt 96\% (48/50) với trung bình 73,8 ms/nước.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=\columnwidth,
+  height=5.6cm,
+  xlabel={Số vòng lặp MCTS ($M$)},
+  ylabel={Tỷ lệ thắng trước Alpha-Beta ($d=3$) (\%)},
+  xmin=50, xmax=1050,
+  ymin=0, ymax=105,
+  xtick={100,300,500,1000},
+  ytick={0,20,40,60,80,100},
+  grid=major,
+  grid style={dashed,gray!35},
+  legend pos=south east,
+  legend style={font=\scriptsize, cells={anchor=west}},
+  tick label style={font=\footnotesize},
+  label style={font=\small}
+]
+\addplot[color=blue!80!black, mark=square*, thick] coordinates {
+  (100, 38) (300, 82) (500, 76) (1000, 92)
+};
+\addlegendentry{$c = 0{,}5$}
+
+\addplot[color=green!60!black, mark=triangle*, thick] coordinates {
+  (100, 10) (300, 46) (500, 68) (1000, 90)
+};
+\addlegendentry{$c = 1{,}0$}
+
+\addplot[color=red!80!black, mark=*, thick] coordinates {
+  (100, 4) (300, 22) (500, 70) (1000, 96)
+};
+\addlegendentry{$c = 1{,}4$}
+
+\addplot[color=orange!85!black, mark=diamond*, thick] coordinates {
+  (100, 6) (300, 38) (500, 68) (1000, 90)
+};
+\addlegendentry{$c = 2{,}0$}
+\end{axis}
+\end{tikzpicture}
+\caption{Tỷ lệ thắng của \texttt{mcts\_heuristic} trước \texttt{alphabeta:3} (50 ván đổi lượt mỗi điểm) theo số iteration $M \in \{100, 300, 500, 1000\}$ và $c \in \{0{,}5; 1{,}0; 1{,}4; 2{,}0\}$.}
+\label{fig:uct_sweep}
+\end{figure}
+
+Bên cạnh đó, ở $M = 1500$ (Bảng~\ref{tab:c_ab}), $c = 0{,}5$ đạt tỷ lệ thắng \textbf{100\%} trước cả \texttt{alphabeta:3} (20--0) lẫn \texttt{alphabeta:4} (10--0), đồng thời nhanh hơn Alpha-Beta độ sâu 4 (145,2 ms so với 204,0 ms).
+
+\begin{table}[t]
+\centering
+\caption{MCTS-Heuristic ($M = 1500$) vs. Alpha-Beta ($d = 3, 4$) Theo $c$}
+\label{tab:c_ab}
+\begin{tabular}{@{}c|cc|cc@{}}
+\toprule
+& \multicolumn{2}{c|}{vs. Alpha-Beta $d=3$ (20 ván)} & \multicolumn{2}{c}{vs. Alpha-Beta $d=4$ (10 ván)} \\
+$c$ & T--H--B & Thời gian (ms) & T--H--B & Thời gian (ms) \\
+\midrule
+0,5 & \textbf{20--0--0} (100\%) & 134,3 vs. 28,1 & \textbf{10--0--0} (100\%) & 145,2 vs. 204,0 \\
+1,0 & 17--0--3 (85\%)           & 129,5 vs. 28,1 & 9--0--1 (90\%)            & 157,2 vs. 200,5 \\
+1,4 & 15--0--5 (75\%)           & 126,6 vs. 24,2 & 7--0--3 (70\%)            & 123,3 vs. 163,2 \\
+2,0 & 14--0--6 (70\%)           & 116,4 vs. 26,9 & 8--0--2 (80\%)            & 138,8 vs. 158,8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Bảng Thống Kê $W_i, N_i, W_i/N_i, \text{UCT}_i$ Tại Nút Gốc}
+Bảng~\ref{tab:root_stats} ghi lại 8 nút con tốt nhất tại gốc của \texttt{mcts\_heuristic:1500:1.4} trên thế cờ trung cuộc ($N_p = 1500$, thời gian 15,0 ms). Hai nước thắng đối xứng $(17,15)$ và $(13,15)$ (tạo hàng 4 mở không thể chặn) đều đạt $N_i = 510$ và $W_i/N_i = 1{,}000$. Hai nước phòng thủ chặn 3 của O là $(14,16)$ và $(18,16)$ nhận 130 và 102 lượt thăm, còn các nước trung tính chỉ nhận 32--43 lượt. Đáng chú ý, điểm UCT của $(14,16)$ ($1{,}1678$) hơi nhỉnh hơn $(17,15)$ ($1{,}1676$) nhờ phần thưởng khám phá, minh họa rõ vì sao nước đánh thực tế phải chọn theo $N_i$ thay vì theo UCT.
+
+\begin{table}[t]
+\centering
+\caption{Thống Kê Nút Gốc của \texttt{mcts\_heuristic:1500:1.4} (Trung Cuộc)}
+\label{tab:root_stats}
+\begin{tabular}{@{}crrrrl@{}}
+\toprule
+Nước $(r, c)$ & $N_i$ & $W_i$ & $W_i / N_i$ & $\text{UCT}_i$ & Vai trò \\
+\midrule
+\textbf{(17, 15)} & \textbf{510} & \textbf{510,00} & \textbf{1,000} & 1,1676 & Tạo 4 mở thắng \\
+(13, 15)          & 510          & 510,00          & 1,000          & 1,1676 & Tạo 4 mở thắng \\
+(14, 16)          & 130          & 108,65          & 0,836          & 1,1678 & Chặn 3 của O \\
+(18, 16)          & 102          & 80,60           & 0,790          & 1,1651 & Chặn 3 của O \\
+(13, 16)          & 43           & 24,52           & 0,570          & 1,1477 & Trung tính \\
+(15, 14)          & 32           & 15,58           & 0,487          & 1,1561 & Trung tính \\
+(14, 14)          & 32           & 15,38           & 0,481          & 1,1499 & Trung tính \\
+(16, 14)          & 32           & 15,24           & 0,476          & 1,1454 & Trung tính \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{So Sánh Rollout Ngẫu Nhiên và Rollout Heuristic}
+Bảng~\ref{tab:rollout} đối chiếu trực tiếp hai chiến lược rollout tại $M=1000, c=1{,}4$ qua 50 ván đổi lượt. Dù \texttt{mcts\_random} chạy nhanh hơn khoảng $7{,}8\times$ (9,41 ms so với 73,25 ms), các ván mô phỏng ngẫu nhiên trên bàn $30\times 30$ quá nhiễu nên thua trắng \textbf{0--50} trước \texttt{mcts\_heuristic} và \textbf{0--50} trước \texttt{alphabeta:3}. Ngược lại, \texttt{mcts\_heuristic} thắng \textbf{50--0} trước \texttt{mcts\_random} và \textbf{48--2 (96\%)} trước \texttt{alphabeta:3}.
+
+\begin{table}[t]
+\centering
+\caption{So Sánh Rollout Ngẫu Nhiên và Heuristic ($M = 1000, c = 1{,}4$, 50 Ván)}
+\label{tab:rollout}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Chỉ số đánh giá & MCTS-Random & MCTS-Heuristic \\
+\midrule
+Đối đầu trực tiếp (50 ván)     & 0--0--50 (0\%)   & \textbf{50--0--0 (100\%)} \\
+vs. Đối thủ Random (50 ván)    & 50--0--0 (100\%) & \textbf{50--0--0 (100\%)} \\
+vs. Alpha-Beta $d=3$ (50 ván)  & 0--0--50 (0\%)   & \textbf{48--0--2 (96\%)} \\
+Thời gian TB / nước (ms)       & \textbf{9,41}    & 73,25 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Thảo Luận}
+
+\subsection{Trả Lời Các Câu Hỏi Nghiên Cứu}
+\begin{itemize}
+  \item \textbf{RQ1:} Cắt tỉa Alpha-Beta kết hợp sắp xếp nước đi giảm 82,7\%--99,4\% số nút từ độ sâu 2 đến 4 mà giữ nguyên tuyệt đối giá trị Minimax, giúp tìm kiếm độ sâu 4 chạy mượt ($\approx 58$ ms) trên bàn $30\times 30$.
+  \item \textbf{RQ2:} Trên $3\times 3$, MCTS-UCT hội tụ về trạng thái không thua (0/100 trước Minimax tối ưu tại $M \ge 2000$). Trên $30\times 30$, rollout ngẫu nhiên thắng dễ Random (50--0) nhưng không thắng nổi Alpha-Beta; ngược lại, rollout heuristic vượt qua cả Alpha-Beta độ sâu 3 lẫn độ sâu 4.
+  \item \textbf{RQ3:} Tăng số iteration giúp tỷ lệ thắng tăng đều với mọi $c$. Với rollout heuristic có phương sai thấp, $c$ nhỏ ($0{,}5$) học nhanh hơn ở ngân sách thấp và đạt 100\% tại $M=1500$, đúng với nhận định rằng $c=\sqrt{2}$ là giá trị lý thuyết còn thực tế cần tinh chỉnh.
+  \item \textbf{RQ4:} Rollout heuristic tạo bước nhảy vọt (+96 điểm phần trăm trước \texttt{alphabeta:3}) vì các đe dọa chiến thuật 5 quân đòi hỏi phản ứng chính xác mà mô phỏng ngẫu nhiên hầu như không bao giờ phát hiện được.
+\end{itemize}
+
+\subsection{Vì Sao Chọn Nước Theo $N_i$ Lớn Nhất Thay Vì $W_i/N_i$?}
+Chọn nước cuối cùng theo số lần thăm lớn nhất $N_i$ (robust child) an toàn hơn hẳn so với chọn theo tỷ lệ thắng thực nghiệm $W_i/N_i$ (max child). Giả sử nước $A$ mới thử $N_A = 1$ lần và thắng ăn may ($W_A/N_A = 1{,}00$), trong khi nước $B$ đã qua kiểm chứng $N_B = 500$ lần với $W_B/N_B = 0{,}85$. Vì phương sai ước lượng tỷ lệ nghịch với số mẫu ($\text{Var} \propto 1/N$), việc chọn theo $W_i/N_i$ rất dễ bị đánh lừa bởi các giá trị ngoại lai ít mẫu. Ngược lại, dưới cơ chế UCT, một nước chỉ có thể tích lũy $N_i$ cao nhất nếu nó liên tục giữ được tỷ lệ thắng tốt trước các nhánh cạnh tranh qua hàng trăm lần thử.
+
+\subsection{Liên Hệ Rollout Heuristic với Value Network}
+Cơ chế dừng rollout sau 6 nước và đánh giá trạng thái bằng hàm $\sigma(h(s, p)/T)$ chính là tiền thân trực tiếp của \emph{mạng giá trị (Value Network)} $v_\theta(s)$ trong AlphaGo~\cite{silver2016} và AlphaZero~\cite{silver2017}. Thay vì tự thiết kế bảng trọng số thủ công $w(\ell, e)$ và chạy rollout tốn kém, AlphaZero thay hoàn toàn pha rollout bằng mạng nơ-ron sâu dự đoán trực tiếp xác suất thắng $v_\theta(s) \in [-1, 1]$ cùng phân phối nước đi $p_\theta(a \mid s)$ học từ tự chơi. Khoảng cách từ 0\% (\texttt{mcts\_random}) lên 96\% (\texttt{mcts\_heuristic}) trước \texttt{alphabeta:3} cho thấy rõ vì sao chất lượng ước lượng nút lá là đòn bẩy quan trọng nhất của MCTS trên trò chơi lớn.
+
+\subsection{Hạn Chế và Hướng Phát Triển}
+Hệ thống hiện còn ba hạn chế chính: (1) Alpha-Beta độ sâu cố định dễ gặp hiệu ứng chân trời khi chuỗi ép nước dài hơn $d$ bước, có thể khắc phục bằng tìm kiếm tĩnh lặng (quiescence search) và bảng băm Zobrist (transposition table); (2) hàm lượng giá hiện chỉ đếm chuỗi quân liên tiếp mà chưa chấm điểm riêng mẫu hở giữa (như \texttt{XX.X}) tại độ sâu 0; và (3) khi mở rộng sang các trò chơi bất đối xứng phức tạp như Cờ tướng, cần bộ sinh nước đi đặc thù, bảng băm Zobrist tăng dần và mạng chính sách/giá trị học sâu.
+
+\section{Kết Luận}
+Báo cáo đã cài đặt và đánh giá có hệ thống các thuật toán Minimax, cắt tỉa Alpha-Beta và MCTS-UCT (rollout ngẫu nhiên và heuristic) trên Tic-Tac-Toe $3\times 3$ và $30\times 30$ (5 quân thẳng hàng). Alpha-Beta giảm 99,4\% số nút ở độ sâu 4 mà vẫn bảo toàn giá trị chính xác; MCTS-UCT đạt 0 trận thua trước Minimax tối ưu trên $3\times 3$; và trên $30\times 30$, tối ưu hóa MCTS-UCT với mở rộng có thứ tự/cắt tỉa nước bắt buộc, rollout heuristic cập nhật biên tăng dần và hằng số $c = 0{,}5$ giúp nâng tỷ lệ thắng từ 0\% (rollout ngẫu nhiên) lên 100\% trước cả Alpha-Beta độ sâu 3 (20--0) lẫn độ sâu 4 (10--0).
+
+\begin{thebibliography}{9}
+
+\bibitem{knuth1975}
+D.~E. Knuth and R.~W. Moore, ``An analysis of alpha-beta pruning,'' \emph{Artificial Intelligence}, vol.~6, no.~4, pp. 293--326, 1975.
+
+\bibitem{auer2002}
+P.~Auer, N.~Cesa-Bianchi, and P.~Fischer, ``Finite-time analysis of the multiarmed bandit problem,'' \emph{Machine Learning}, vol.~47, no. 2--3, pp. 235--256, 2002.
+
+\bibitem{kocsis2006}
+L.~Kocsis and C.~Szepesv{\'a}ri, ``Bandit based Monte-Carlo planning,'' in \emph{Proc. Eur. Conf. Machine Learning (ECML)}, Berlin, Germany: Springer, 2006, pp. 282--293.
+
+\bibitem{browne2012}
+C.~B. Browne, E.~Powley, D.~Whitehouse, S.~M. Lucas, P.~I. Cowling, P.~Rohlfshagen, S.~Tavener, D.~Perez, S.~Samothrakis, and S.~Colton, ``A survey of Monte Carlo tree search methods,'' \emph{IEEE Trans. Comput. Intell. AI Games}, vol.~4, no.~1, pp. 1--43, Mar. 2012.
+
+\bibitem{silver2016}
+D.~Silver \emph{et~al.}, ``Mastering the game of Go with deep neural networks and tree search,'' \emph{Nature}, vol.~529, no. 7587, pp. 484--489, Jan. 2016.
+
+\bibitem{silver2017}
+D.~Silver \emph{et~al.}, ``Mastering the game of Go without human knowledge,'' \emph{Nature}, vol.~550, no. 7676, pp. 354--359, Oct. 2017.
+
+\end{thebibliography}
+
+\end{document}

@@ -19,9 +19,6 @@ Move Agent::make_move() {
 	if (!board.place(move, my_mark)) {
 		throw std::invalid_argument("Invalid move chosen by strategy.");
 	}
-
-	board.place(move, my_mark);
-
 	return move;
 }
 

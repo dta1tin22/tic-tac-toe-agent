@@ -10,9 +10,9 @@ OBJECTS := $(patsubst $(SOURCE_DIR)/%.cpp,$(BUILD_DIR)/%.o,$(SOURCE_CPP))
 TARGET ?= $(BIN_DIR)/tic_tac_toe_agent
 
 CXX := g++
-CXXFLAGS := -std=c++20 -Wall -Wextra -Wpedantic -O2 -I$(INCLUDE_DIR) -MMD -MP
+CXXFLAGS := -std=c++20 -Wall -Wextra -Wpedantic -O3 -pthread -I$(INCLUDE_DIR) -MMD -MP
 
-.PHONY: all build format clean help
+.PHONY: all build serve format clean help
 
 all: format build
 
@@ -38,6 +38,9 @@ format:
 
 format-check:
 	clang-format --style=file --dry-run --Werror $(SOURCE_CPP) $(SOURCE_HPP)
+
+serve: build
+	python3 web/server.py
 
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)

@@ -1,0 +1,17 @@
+rollout,c,iterations,opponent,games,wins,draws,losses,win_rate,score_rate,avg_time_ms
+heuristic,0.5,100,alphabeta:3,50,19,0,31,0.3800,0.3800,9.98
+heuristic,0.50,300,alphabeta:3,50,41,0,9,0.8200,0.8200,25.52
+heuristic,0.50,500,alphabeta:3,50,38,0,12,0.7600,0.7600,45.45
+heuristic,0.50,1000,alphabeta:3,50,46,0,4,0.9200,0.9200,87.02
+heuristic,1.00,100,alphabeta:3,50,5,0,45,0.1000,0.1000,6.61
+heuristic,1.00,300,alphabeta:3,50,23,0,27,0.4600,0.4600,22.48
+heuristic,1.00,500,alphabeta:3,50,34,0,16,0.6800,0.6800,37.58
+heuristic,1.00,1000,alphabeta:3,50,45,0,5,0.9000,0.9000,76.33
+heuristic,1.40,100,alphabeta:3,50,2,0,48,0.0400,0.0400,6.86
+heuristic,1.40,300,alphabeta:3,50,11,0,39,0.2200,0.2200,22.31
+heuristic,1.40,500,alphabeta:3,50,35,0,15,0.7000,0.7000,37.84
+heuristic,1.40,1000,alphabeta:3,50,48,0,2,0.9600,0.9600,73.77
+heuristic,2.00,100,alphabeta:3,50,3,0,47,0.0600,0.0600,6.94
+heuristic,2.00,300,alphabeta:3,50,19,0,31,0.3800,0.3800,21.83
+heuristic,2.00,500,alphabeta:3,50,34,0,16,0.6800,0.6800,42.32
+heuristic,2.00,1000,alphabeta:3,50,45,0,5,0.9000,0.9000,115.37
