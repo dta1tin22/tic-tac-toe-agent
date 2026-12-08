@@ -11,7 +11,7 @@ namespace {
 
 constexpr int kWinScore = 1000000;
 constexpr int kInf = 10000000;
-constexpr size_t kMaxBranch = 16;
+constexpr size_t kMaxBranch = 50;
 constexpr int kDr[4] = {0, 1, 1, -1};
 constexpr int kDc[4] = {1, 0, 1, 1};
 
