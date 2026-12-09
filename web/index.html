@@ -3,443 +3,2641 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Tic-Tac-Toe 30×30 (5-in-a-row) — Minimax / Alpha-Beta &amp; MCTS-UCT Demo</title>
+<title>Tic-Tac-Toe 30×30 — Phân tích AI</title>
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem("ttt-theme");
+      var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      if (saved === "dark" || (!saved && prefersDark)) {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    } catch (_) {}
+  })();
+</script>
 <style>
+  /* ==========================================================================
+     1. Design Tokens — Tier 1 Primitives (never consumed directly by rules)
+     ========================================================================== */
   :root {
-    --bg: #0f172a;
-    --panel: #1e293b;
-    --panel-2: #273449;
-    --border: #334155;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --x-color: #f87171;
-    --o-color: #38bdf8;
-    --win-bg: rgba(34, 197, 94, 0.25);
+    --neutral-0: #FFFFFF;
+    --neutral-50: #F7F8FA;
+    --neutral-100: #F1F3F6;
+    --neutral-150: #EDF2F7;
+    --neutral-200: #E4E7EC;
+    --neutral-300: #D8DEE6;
+    --neutral-500: #7A8494;
+    --neutral-600: #596373;
+    --neutral-700: #374151;
+    --neutral-850: #2E3138;
+    --neutral-900: #18181B;
+    --neutral-950: #111827;
+
+    --dark-950: #0D0F12;
+    --dark-900: #14171C;
+    --dark-850: #1C2028;
+    --dark-800: #222834;
+    --dark-750: #262B35;
+    --dark-700: #272D38;
+    --dark-500: #6B7485;
+    --dark-400: #9CA3AF;
+    --dark-200: #D1D5DB;
+    --dark-100: #E5E7EB;
+    --dark-50: #F3F4F6;
+
+    --crimson-700: #B91C1C;
+    --crimson-400: #F87171;
+    --crimson-50: #FEF2F2;
+    --crimson-950: #2C1618;
+
+    --cobalt-700: #1D4ED8;
+    --cobalt-400: #60A5FA;
+    --cobalt-50: #EFF6FF;
+    --cobalt-950: #16243E;
+
+    --forest-700: #15803D;
+    --forest-400: #4ADE80;
+    --forest-50: #ECFDF3;
+    --forest-950: #12291D;
+
+    --amber-800: #92400E;
+    --amber-700: #B45309;
+    --amber-400: #FBBF24;
+    --amber-50: #FEF9EC;
+    --amber-950: #2A2210;
+
+    /* ========================================================================
+       2. Semantic Tokens — Light Appearance (Default)
+       ======================================================================== */
+    --color-bg-canvas: var(--neutral-50);
+    --color-bg-surface: var(--neutral-0);
+    --color-bg-subtle: var(--neutral-100);
+    --color-bg-hover: var(--neutral-150);
+
+    --color-border-subtle: var(--neutral-200);
+    --color-border-grid: var(--neutral-300);
+    --color-border-strong: var(--neutral-500);
+
+    --color-text-primary: var(--neutral-950);
+    --color-text-secondary: var(--neutral-700);
+    --color-text-muted: var(--neutral-600);
+
+    --color-accent-solid: var(--neutral-900);
+    --color-accent-solid-hover: var(--neutral-850);
+    --color-accent-on-solid: var(--neutral-0);
+    --color-focus-ring: var(--cobalt-700);
+
+    --color-x: var(--crimson-700);
+    --color-x-subtle: var(--crimson-50);
+    --color-o: var(--cobalt-700);
+    --color-o-subtle: var(--cobalt-50);
+
+    --color-positive: var(--forest-700);
+    --color-positive-bg: var(--forest-50);
+    --color-negative: var(--crimson-700);
+    --color-negative-bg: var(--crimson-50);
+
+    --color-last-border: var(--amber-700);
+    --color-last-text: var(--amber-800);
+    --color-last-bg: var(--amber-50);
+
+    --color-hint-border: var(--forest-700);
+    --color-hint-bg: var(--forest-50);
+
+    --color-preview-border: var(--cobalt-700);
+    --color-preview-bg: var(--cobalt-50);
+
+    --color-win-border: var(--forest-700);
+    --color-win-bg: var(--forest-50);
+
+    --shadow-card: 0 1px 2px rgba(17, 24, 39, 0.05), 0 4px 12px rgba(17, 24, 39, 0.04);
+    --shadow-board: 0 1px 3px rgba(17, 24, 39, 0.06), 0 8px 24px rgba(17, 24, 39, 0.06);
+
+    /* Typography & Layout Scale */
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --header-height: 54px;
   }
-  * { box-sizing: border-box; }
+
+  [data-theme="dark"] {
+    --color-bg-canvas: var(--dark-950);
+    --color-bg-surface: var(--dark-900);
+    --color-bg-subtle: var(--dark-850);
+    --color-bg-hover: var(--dark-800);
+
+    --color-border-subtle: var(--dark-750);
+    --color-border-grid: var(--dark-700);
+    --color-border-strong: var(--dark-500);
+
+    --color-text-primary: var(--dark-50);
+    --color-text-secondary: var(--dark-200);
+    --color-text-muted: var(--dark-400);
+
+    --color-accent-solid: var(--dark-50);
+    --color-accent-solid-hover: var(--dark-100);
+    --color-accent-on-solid: var(--dark-950);
+    --color-focus-ring: var(--cobalt-400);
+
+    --color-x: var(--crimson-400);
+    --color-x-subtle: var(--crimson-950);
+    --color-o: var(--cobalt-400);
+    --color-o-subtle: var(--cobalt-950);
+
+    --color-positive: var(--forest-400);
+    --color-positive-bg: var(--forest-950);
+    --color-negative: var(--crimson-400);
+    --color-negative-bg: var(--crimson-950);
+
+    --color-last-border: var(--amber-400);
+    --color-last-text: var(--amber-400);
+    --color-last-bg: var(--amber-950);
+
+    --color-hint-border: var(--forest-400);
+    --color-hint-bg: var(--forest-950);
+
+    --color-preview-border: var(--cobalt-400);
+    --color-preview-bg: var(--cobalt-950);
+
+    --color-win-border: var(--forest-400);
+    --color-win-bg: var(--forest-950);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
+    --shadow-board: 0 2px 6px rgba(0, 0, 0, 0.4), 0 12px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Theme switch transition suppression */
+  .no-transitions,
+  .no-transitions *,
+  .no-transitions *::before,
+  .no-transitions *::after {
+    transition: none !important;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  /* ==========================================================================
+     3. Base & Typography
+     ========================================================================== */
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-padding-block-start: calc(var(--header-height) + var(--space-4));
+  }
+
   body {
     margin: 0;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100vh;
+    min-height: 100dvh;
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    color: var(--color-text-primary);
+    background-color: var(--color-bg-canvas);
     display: flex;
     flex-direction: column;
   }
-  header {
-    padding: 12px 24px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--border);
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .skip-link {
+    position: absolute;
+    inset-inline-start: var(--space-4);
+    inset-block-start: -100px;
+    z-index: 100;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-accent-solid);
+    color: var(--color-accent-on-solid);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .skip-link:focus-visible {
+    inset-block-start: var(--space-2);
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .mono,
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .mono {
+    font-family: var(--font-mono);
+  }
+
+  /* ==========================================================================
+     4. Header
+     ========================================================================== */
+  .site-header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 20;
+    min-height: var(--header-height);
+    background-color: var(--color-bg-surface);
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+
+  .header-inner {
+    max-width: 1260px;
+    margin-inline: auto;
+    padding-block: var(--space-2);
+    padding-inline: var(--space-5);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: var(--space-4);
+    flex-wrap: wrap;
   }
-  header h1 { margin: 0; font-size: 1.15rem; }
-  header .sub { color: var(--muted); font-size: 0.85rem; }
 
-  main {
-    display: grid;
-    grid-template-columns: auto 360px;
-    gap: 20px;
-    padding: 16px 20px;
-    max-width: 1360px;
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    color: var(--color-text-primary);
+  }
+
+  .brand-meta {
+    font-size: 0.8125rem;
+    color: var(--color-text-muted);
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    flex-shrink: 0;
+  }
+
+  .engine-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: 4px;
+    padding-inline: 10px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border-subtle);
+    background-color: var(--color-bg-subtle);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background-color: var(--color-positive);
+  }
+
+  .engine-status[data-busy="true"] {
+    border-color: var(--color-last-border);
+    background-color: var(--color-last-bg);
+    color: var(--color-last-text);
+  }
+
+  .engine-status[data-busy="true"] .status-dot {
+    background-color: var(--color-last-border);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .engine-status[data-busy="true"] .status-dot {
+      animation: pulse-dot 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-subtle);
+    background-color: var(--color-bg-surface);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, transform 150ms ease-out;
+  }
+
+  .icon-btn svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+  }
+
+  #iconSun { display: none; }
+  [data-theme="dark"] #iconMoon { display: none; }
+  [data-theme="dark"] #iconSun { display: block; }
+
+  @media (hover: hover) {
+    .icon-btn:hover:not(:disabled) {
+      background-color: var(--color-bg-subtle);
+      border-color: var(--color-border-strong);
+      color: var(--color-text-primary);
+    }
+  }
+
+  .icon-btn:not(:disabled):active {
+    transform: scale(0.96);
+  }
+
+  .icon-btn:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* ==========================================================================
+     5. Error Banner
+     ========================================================================== */
+  .error-banner {
+    max-width: 1260px;
     width: 100%;
-    margin: 0 auto;
-    align-items: start;
-  }
-  @media (max-width: 1120px) {
-    main { grid-template-columns: 1fr; justify-items: center; }
+    margin-inline: auto;
+    padding-inline: var(--space-5);
+    margin-block-start: var(--space-3);
   }
 
+  .error-banner[hidden] {
+    display: none;
+  }
+
+  .error-banner-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-negative);
+    background-color: var(--color-negative-bg);
+    color: var(--color-negative);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  .error-dismiss {
+    background: transparent;
+    border: 1px solid var(--color-negative);
+    color: var(--color-negative);
+    border-radius: var(--radius-sm);
+    padding: 4px 10px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .error-dismiss:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* ==========================================================================
+     6. Main Workspace Layout
+     ========================================================================== */
+  .workspace {
+    max-width: 1260px;
+    width: 100%;
+    margin-inline: auto;
+    padding-block: var(--space-5);
+    padding-inline: var(--space-5);
+    display: grid;
+    grid-template-columns: minmax(0, 798px) minmax(340px, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+    justify-content: center;
+  }
+
+  @media (max-width: 1180px) {
+    .workspace {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .header-inner,
+    .workspace,
+    .error-banner {
+      padding-inline: var(--space-3);
+    }
+    .workspace {
+      padding-block: var(--space-4);
+      gap: var(--space-4);
+    }
+  }
+
+  /* ==========================================================================
+     7. Board Column & Position Summary
+     ========================================================================== */
   .board-column {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    max-width: 100%;
-  }
-  .eval-wrap {
-    width: 100%;
-    max-width: 780px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 0.85rem;
-  }
-  .eval-bar {
-    flex: 1;
-    height: 14px;
-    background: #0284c7;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    overflow: hidden;
-    display: flex;
-  }
-  .eval-x {
-    background: linear-gradient(90deg, #b91c1c, #ef4444);
-    transition: width 0.3s ease;
-    width: 50%;
+    gap: var(--space-3);
+    min-width: 0;
   }
 
-  .board-card {
-    background: var(--panel);
-    padding: 10px;
-    border-radius: 12px;
-    border: 2px solid var(--border);
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
-    max-width: 95vw;
-    overflow: auto;
+  .position-card {
+    width: 100%;
+    max-width: 798px;
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
   }
-  .grid-wrap {
-    display: grid;
-    grid-template-columns: 22px repeat(30, 22px);
-    grid-template-rows: 18px repeat(30, 22px);
-    gap: 2px;
+
+  .position-top {
+    padding: var(--space-3) var(--space-4);
+    display: flex;
     align-items: center;
-    justify-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    flex-wrap: wrap;
   }
-  .coord {
-    font-size: 0.65rem;
-    color: var(--muted);
+
+  .sides-eval-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-block-start: 1px solid var(--color-border-subtle);
+    background-color: var(--color-bg-subtle);
+  }
+
+  @media (max-width: 640px) {
+    .sides-eval-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .side-eval {
+    padding: 10px var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .side-eval + .side-eval {
+    border-inline-start: 1px solid var(--color-border-subtle);
+  }
+
+  @media (max-width: 640px) {
+    .side-eval + .side-eval {
+      border-inline-start: none;
+      border-block-start: 1px solid var(--color-border-subtle);
+    }
+  }
+
+  .side-eval-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .side-eval-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .side-eval-score {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.9375rem;
+    font-weight: 650;
+    line-height: 1.3;
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .side-eval-score.is-up { color: var(--color-positive); }
+  .side-eval-score.is-down { color: var(--color-negative); }
+  .side-eval-score.is-x { color: var(--color-x); }
+  .side-eval-score.is-o { color: var(--color-o); }
+  .side-eval-score.is-muted { color: var(--color-text-muted); font-weight: 500; font-size: 0.8125rem; }
+
+  .side-eval-extra {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+  }
+
+  .side-eval-scale {
+    font-size: 0.75rem;
+    line-height: 1.35;
+    color: var(--color-text-muted);
+    text-wrap: pretty;
+  }
+
+  .inspector-scale {
+    margin: calc(var(--space-2) * -1) 0 var(--space-3);
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--color-text-muted);
+  }
+
+  .turn-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .mark-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding-inline: 6px;
+    border-radius: var(--radius-sm);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+  }
+
+  .mark-pill.is-x {
+    color: var(--color-x);
+    background-color: var(--color-x-subtle);
+    border-color: var(--color-x);
+  }
+
+  .mark-pill.is-o {
+    color: var(--color-o);
+    background-color: var(--color-o-subtle);
+    border-color: var(--color-o);
+  }
+
+  .mark-pill.is-neutral {
+    color: var(--color-text-secondary);
+    background-color: var(--color-bg-subtle);
+    border-color: var(--color-border-subtle);
+  }
+
+  .turn-text {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .position-metrics {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+  }
+
+  .pos-item {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  .pos-label {
+    color: var(--color-text-muted);
+  }
+
+  .pos-value {
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .pos-value.is-x { color: var(--color-x); }
+  .pos-value.is-o { color: var(--color-o); }
+  .pos-value.is-positive { color: var(--color-positive); }
+
+  .pos-sub {
+    color: var(--color-text-muted);
+    font-weight: 400;
+  }
+
+  /* Board Container — concentric radius: padding 10px + inner 4px = 14px */
+  .board-frame {
+    width: 100%;
+    max-width: 798px;
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 10px;
+    box-shadow: var(--shadow-board);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .board-grid {
+    display: grid;
+    grid-template-columns: 24px repeat(30, 24px);
+    grid-template-rows: 20px repeat(30, 24px);
+    gap: 1px;
+    width: max-content;
+    margin-inline: auto;
+    padding: 1px;
+    border-radius: 4px;
+    background-color: var(--color-border-grid);
     user-select: none;
   }
-  .cell {
-    width: 100%;
-    height: 100%;
-    background: #162033;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+
+  .coord-cell {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.85rem;
-    font-weight: 800;
+    background-color: var(--color-bg-surface);
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+    line-height: 1;
+    transition: color 120ms ease-out, background-color 120ms ease-out;
+  }
+
+  .coord-cell.is-active {
+    color: var(--color-text-primary);
+    background-color: var(--color-bg-subtle);
+    font-weight: 700;
+  }
+
+  .board-cell {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: 0;
+    background-color: var(--color-bg-surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1;
     cursor: pointer;
-    user-select: none;
-    transition: background 0.12s, border-color 0.12s;
-  }
-  .cell:hover:not(.occupied) {
-    background: #23324d;
-    border-color: var(--accent);
-  }
-  .cell.occupied { cursor: default; }
-  .cell.mark-x { color: var(--x-color); }
-  .cell.mark-o { color: var(--o-color); }
-  .cell.last-move {
-    border-color: #f59e0b;
-    box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.6);
-  }
-  .cell.win-cell {
-    background: var(--win-bg);
-    border-color: #22c55e;
-  }
-  .cell.hint-cell {
-    border-color: #22c55e;
-    box-shadow: inset 0 0 0 2px rgba(34, 197, 94, 0.8);
+    color: var(--color-text-primary);
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out;
   }
 
-  .status-bar {
+  /* Subtle star points on empty 30x30 board for spatial orientation */
+  .board-cell.star-point:not(.occupied)::after {
+    content: "";
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background-color: var(--color-border-strong);
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  @media (hover: hover) {
+    .board-cell:hover:not(.occupied) {
+      background-color: var(--color-bg-hover);
+      border-color: var(--color-border-strong);
+    }
+  }
+
+  .board-cell:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: -2px;
+    z-index: 3;
+  }
+
+  .board-cell.occupied {
+    cursor: default;
+  }
+
+  .board-cell.mark-x {
+    color: var(--color-x);
+  }
+
+  .board-cell.mark-o {
+    color: var(--color-o);
+  }
+
+  .board-cell.last-move {
+    background-color: var(--color-last-bg);
+    border-color: var(--color-last-border);
+    box-shadow: inset 0 0 0 1px var(--color-last-border);
+    z-index: 1;
+  }
+
+  .board-cell.selected-move {
+    box-shadow: inset 0 0 0 2px var(--color-focus-ring);
+    z-index: 2;
+  }
+
+  .board-cell.hint-cell {
+    background-color: var(--color-hint-bg);
+    border: 1.5px dashed var(--color-hint-border);
+    z-index: 2;
+  }
+
+  .board-cell.preview-cell {
+    background-color: var(--color-preview-bg);
+    border-color: var(--color-preview-border);
+    box-shadow: inset 0 0 0 1.5px var(--color-preview-border);
+    z-index: 2;
+  }
+
+  .board-cell.preview-cell:not(.occupied)::before {
+    content: attr(data-preview-rank);
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: var(--color-preview-border);
+    pointer-events: none;
+  }
+
+  .board-cell.win-cell {
+    background-color: var(--color-win-bg);
+    border-color: var(--color-win-border);
+    box-shadow: inset 0 0 0 1.5px var(--color-win-border);
+    z-index: 2;
+  }
+
+  .board-footer {
     width: 100%;
-    max-width: 780px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 10px 14px;
+    max-width: 798px;
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    font-size: 0.92rem;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    padding-inline: 2px;
   }
-  .badge {
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-  }
-  .badge-idle { background: rgba(148, 163, 184, 0.2); color: #e2e8f0; border: 1px solid #64748b; }
-  .badge-warn { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid #f59e0b; }
 
-  .sidebar { display: flex; flex-direction: column; gap: 14px; width: 100%; }
-  .card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px;
-  }
-  .card h2 {
-    margin: 0 0 10px 0;
-    font-size: 0.95rem;
-    color: var(--accent);
+  .legend {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    gap: var(--space-4);
+    flex-wrap: wrap;
   }
-  .row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-bottom: 8px;
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
-  label {
+
+  .legend-swatch {
+    width: 11px;
+    height: 11px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  .legend-swatch.last {
+    background-color: var(--color-last-bg);
+    border: 1.5px solid var(--color-last-border);
+  }
+
+  .legend-swatch.hint {
+    background-color: var(--color-hint-bg);
+    border: 1.5px dashed var(--color-hint-border);
+  }
+
+  .legend-swatch.preview {
+    background-color: var(--color-preview-bg);
+    border: 1.5px solid var(--color-preview-border);
+  }
+
+  .legend-swatch.win {
+    background-color: var(--color-win-bg);
+    border: 1.5px solid var(--color-win-border);
+  }
+
+  .kbd-hint {
+    white-space: nowrap;
+  }
+
+  @media (hover: none) {
+    .kbd-hint { display: none; }
+  }
+
+  /* ==========================================================================
+     8. Sidebar & Cards
+     ========================================================================== */
+  .sidebar {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 0.8rem;
-    color: var(--muted);
+    gap: var(--space-4);
+    min-width: 0;
   }
-  select, input[type="number"] {
-    background: var(--bg);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 6px 8px;
-    font-size: 0.85rem;
-  }
-  .btn-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  button {
-    flex: 1;
-    min-width: 82px;
-    background: var(--panel-2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 8px 10px;
-    font-size: 0.84rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s, border-color 0.15s;
-  }
-  button:hover:not(:disabled) { background: #334155; border-color: var(--accent); }
-  button:disabled { opacity: 0.45; cursor: not-allowed; }
-  button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
-  button.primary:hover:not(:disabled) { background: #0369a1; }
 
-  .metrics {
+  .panel {
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    padding: var(--space-4);
+    min-width: 0;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-block-end: var(--space-3);
+  }
+
+  .panel-title {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 650;
+    line-height: 1.3;
+    color: var(--color-text-primary);
+  }
+
+  .panel-meta {
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Form controls */
+  .field-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-bottom: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
   }
-  .metric {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 7px;
-    text-align: center;
-  }
-  .metric .val { font-size: 0.95rem; font-weight: 700; color: #fff; }
-  .metric .lbl { font-size: 0.72rem; color: var(--muted); }
 
-  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
-  th, td { padding: 5px 6px; border-bottom: 1px solid var(--border); text-align: right; }
-  th:first-child, td:first-child { text-align: left; }
-  th { color: var(--muted); font-weight: 600; }
-  tr:first-child td { color: #86efac; font-weight: 600; }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .span-2 {
+    grid-column: span 2;
+  }
+
+  .field[hidden] {
+    display: none;
+  }
+
+  .field label {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+  }
+
+  .field-hint {
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    margin: 2px 0 0;
+  }
+
+  select,
+  input[type="number"] {
+    width: 100%;
+    min-height: 36px;
+    padding-block: 6px;
+    padding-inline: 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-strong);
+    background-color: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    transition: border-color 150ms ease-out;
+  }
+
+  @media (max-width: 640px) {
+    select,
+    input[type="number"] {
+      font-size: 1rem;
+    }
+  }
+
+  select:focus-visible,
+  input[type="number"]:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 1px;
+    border-color: var(--color-focus-ring);
+  }
+
+  /* Buttons — One primary filled action per view */
+  .action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block-start: var(--space-3);
+  }
+
+  .btn {
+    flex: 1 1 auto;
+    min-height: 36px;
+    padding-block: 7px;
+    padding-inline: 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-strong);
+    background-color: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out;
+  }
+
+  .btn[hidden] {
+    display: none;
+  }
+
+  .btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+
+  @media (hover: hover) {
+    .btn:hover:not(:disabled) {
+      background-color: var(--color-bg-subtle);
+    }
+  }
+
+  .btn:not(:disabled):active {
+    transform: scale(0.96);
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .btn-primary {
+    background-color: var(--color-accent-solid);
+    border-color: var(--color-accent-solid);
+    color: var(--color-accent-on-solid);
+  }
+
+  @media (hover: hover) {
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--color-accent-solid-hover);
+      border-color: var(--color-accent-solid-hover);
+    }
+  }
+
+  /* ==========================================================================
+     9. Move History & Per-Move Advantage Table
+     ========================================================================== */
+  .scroll-table-wrap {
+    max-height: 236px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-inline: -4px;
+    padding-inline: 4px;
+  }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .data-table th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background-color: var(--color-bg-surface);
+    padding-block: 6px;
+    padding-inline: 6px;
+    border-block-end: 1px solid var(--color-border-subtle);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  .data-table th:first-child,
+  .data-table td:first-child {
+    text-align: start;
+    padding-inline-start: 4px;
+  }
+
+  .data-table th:last-child,
+  .data-table td:last-child {
+    padding-inline-end: 4px;
+  }
+
+  .data-table td {
+    padding-block: 7px;
+    padding-inline: 6px;
+    border-block-end: 1px solid var(--color-border-subtle);
+    text-align: end;
+    vertical-align: middle;
+    color: var(--color-text-primary);
+  }
+
+  .data-table tbody tr:last-child td {
+    border-block-end: none;
+  }
+
+  .move-row {
+    cursor: pointer;
+    transition: background-color 120ms ease-out;
+  }
+
+  @media (hover: hover) {
+    .move-row:hover {
+      background-color: var(--color-bg-subtle);
+    }
+  }
+
+  .move-row.is-selected {
+    background-color: var(--color-bg-subtle);
+  }
+
+  .move-row.is-selected td:first-child {
+    box-shadow: inset 2px 0 0 var(--color-focus-ring);
+  }
+
+  .move-row:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .move-cell-btn {
+    all: unset;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    color: inherit;
+  }
+
+  .move-cell-btn:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+
+  .move-num {
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    min-width: 22px;
+  }
+
+  .mark-inline {
+    font-weight: 700;
+  }
+  .mark-inline.is-x { color: var(--color-x); }
+  .mark-inline.is-o { color: var(--color-o); }
+
+  .adv-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.25;
+  }
+
+  .adv-main {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .adv-main.is-x { color: var(--color-x); }
+  .adv-main.is-o { color: var(--color-o); }
+  .adv-main.is-neutral { color: var(--color-text-secondary); }
+
+  .adv-sub {
+    font-size: 0.6875rem;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  .delta-val {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .delta-val.is-up { color: var(--color-positive); }
+  .delta-val.is-down { color: var(--color-negative); }
+  .delta-val.is-flat { color: var(--color-text-muted); }
+
+  /* ==========================================================================
+     10. AI Inspector / Move Detail Panel
+     ========================================================================== */
+  .inspector-context {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    margin-block-end: var(--space-3);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg-subtle);
+    font-size: 0.8125rem;
+    flex-wrap: wrap;
+  }
+
+  .inspector-context strong {
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .inspector-algo {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-block-end: var(--space-3);
+  }
+
+  .kpi-item {
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg-subtle);
+    text-align: start;
+    min-width: 0;
+  }
+
+  .kpi-label {
+    font-size: 0.6875rem;
+    color: var(--color-text-muted);
+    line-height: 1.2;
+    margin-block-end: 2px;
+  }
+
+  .kpi-value {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 650;
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rank-tag {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    min-width: 18px;
+  }
+
+  .cand-row.is-best td {
+    font-weight: 600;
+  }
+
+  .cand-row.is-best .rank-tag {
+    color: var(--color-positive);
+  }
+
+  .cand-row {
+    cursor: pointer;
+    transition: background-color 120ms ease-out;
+  }
+
+  @media (hover: hover) {
+    .cand-row:hover {
+      background-color: var(--color-bg-subtle);
+    }
+  }
+
+  .cand-row:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .data-table td.empty-state {
+    padding: var(--space-4) var(--space-2);
+    text-align: start;
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  /* ==========================================================================
+     11. Collapsible AI Config Disclosure
+     ========================================================================== */
+  details.config-panel > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    cursor: pointer;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  details.config-panel > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  details.config-panel > summary:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
+
+  .summary-left {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .summary-chevron {
+    width: 16px;
+    height: 16px;
+    color: var(--color-text-muted);
+    flex-shrink: 0;
+    transition: transform 150ms ease-out;
+  }
+
+  details.config-panel[open] .summary-chevron {
+    transform: rotate(180deg);
+  }
+
+  .config-body {
+    margin-block-start: var(--space-3);
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--color-border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .side-config-box {
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-subtle);
+    background-color: var(--color-bg-subtle);
+  }
+
+  .side-config-box[hidden] {
+    display: none;
+  }
+
+  .side-config-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-block-end: var(--space-2);
+  }
+
+  .side-config-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    font-weight: 650;
+    color: var(--color-text-primary);
+  }
+
+  .side-config-tag {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    color: var(--color-text-muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .summary-chevron,
+    .btn,
+    .icon-btn {
+      transition: none;
+    }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <h1>Tic-Tac-Toe 30×30 (5 quân thẳng hàng) — AI Demo</h1>
-    <div class="sub">Minimax / Alpha-Beta &amp; MCTS-UCT (C++20 Engine) &bull; Người vs Máy &amp; AI vs AI</div>
+<a class="skip-link" href="#boardGrid">Chuyển đến bàn cờ</a>
+
+<header class="site-header">
+  <div class="header-inner">
+    <div class="brand">
+      <h1>Tic-Tac-Toe 30×30</h1>
+      <span class="brand-meta">5 quân thẳng hàng · Minimax / Alpha-Beta &amp; MCTS-UCT</span>
+    </div>
+    <div class="header-actions">
+      <div id="thinkingBadge" class="engine-status" data-busy="false">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="thinkingText">Sẵn sàng</span>
+      </div>
+      <button id="btnTheme" class="icon-btn" type="button" aria-label="Chuyển sang giao diện tối" title="Đổi giao diện sáng / tối">
+        <svg id="iconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+        <svg id="iconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+        </svg>
+      </button>
+    </div>
   </div>
-  <div id="thinkingBadge" class="badge badge-idle">Sẵn sàng</div>
 </header>
 
-<main>
-  <div class="board-column">
-    <div class="eval-wrap">
-      <span style="color:var(--x-color);font-weight:700;">X</span>
-      <div class="eval-bar"><div id="evalX" class="eval-x"></div></div>
-      <span style="color:var(--o-color);font-weight:700;">O</span>
-      <span id="evalText" style="min-width:60px;text-align:right;color:var(--muted);">0</span>
-    </div>
-
-    <div class="board-card">
-      <div id="boardGrid" class="grid-wrap"></div>
-    </div>
-
-    <div class="status-bar">
-      <span id="statusText">Lượt đi: X</span>
-      <span id="moveCount" style="color:var(--muted);font-size:0.82rem;">Nước: 0</span>
-    </div>
+<div id="errorBanner" class="error-banner" role="alert" hidden>
+  <div class="error-banner-inner">
+    <span id="errorText"></span>
+    <button id="btnDismissError" class="error-dismiss" type="button">Đóng</button>
   </div>
+</div>
 
-  <div class="sidebar">
-    <div class="card">
-      <h2>Chế độ chơi &amp; Điều khiển</h2>
-      <div class="row">
-        <label style="grid-column: span 2;">
-          Chế độ
-          <select id="gameMode">
+<div id="srAnnounce" class="sr-only" role="status" aria-live="polite"></div>
+
+<main class="workspace">
+  <section class="board-column" aria-labelledby="boardSectionTitle">
+    <h2 id="boardSectionTitle" class="sr-only">Bàn cờ và trạng thái thế cờ</h2>
+
+    <div class="position-card">
+      <div class="position-top">
+        <div class="turn-group">
+          <span id="turnPill" class="mark-pill is-x" aria-hidden="true">X</span>
+          <span id="statusText" class="turn-text">Lượt đi: X</span>
+        </div>
+
+        <div class="position-metrics">
+          <div class="pos-item">
+            <span class="pos-label">Nước</span>
+            <span id="moveCount" class="pos-value num">0</span>
+          </div>
+          <div class="pos-item">
+            <span class="pos-label">Ô</span>
+            <span id="hoverCoord" class="pos-value mono">(—, —)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sides-eval-grid" aria-label="Đánh giá ưu thế theo từng bên">
+        <div class="side-eval">
+          <div class="side-eval-head">
+            <span class="side-eval-name">
+              <span class="mark-inline is-x">X</span>
+              <span id="sideXLabel">Bên X · Người chơi</span>
+            </span>
+            <span id="sideXDelta" class="delta-val is-flat"></span>
+          </div>
+          <div id="sideXScore" class="side-eval-score is-muted">Chưa có nước đi</div>
+          <div id="sideXScale" class="side-eval-scale">Tham chiếu heuristic tĩnh (d=0): &gt;0 lợi X</div>
+        </div>
+
+        <div class="side-eval">
+          <div class="side-eval-head">
+            <span class="side-eval-name">
+              <span class="mark-inline is-o">O</span>
+              <span id="sideOLabel">Bên O · MCTS-UCT</span>
+            </span>
+            <span id="sideODelta" class="delta-val is-flat"></span>
+          </div>
+          <div id="sideOScore" class="side-eval-score is-muted">Chờ lượt đầu</div>
+          <div id="sideOScale" class="side-eval-scale">Thang MCTS-UCT: chỉ số UCT &amp; tỷ lệ thắng W/N [0%–100%]</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="board-frame">
+      <div id="boardGrid" class="board-grid" role="grid" aria-label="Bàn cờ Tic-Tac-Toe 30 nhân 30"></div>
+    </div>
+
+    <div class="board-footer">
+      <div class="legend" aria-label="Chú giải ký hiệu bàn cờ">
+        <span class="legend-item"><span class="legend-swatch last" aria-hidden="true"></span>Vừa đi</span>
+        <span class="legend-item"><span class="legend-swatch hint" aria-hidden="true"></span>Gợi ý AI</span>
+        <span class="legend-item"><span class="legend-swatch preview" aria-hidden="true"></span>Ứng viên đang xem</span>
+        <span class="legend-item"><span class="legend-swatch win" aria-hidden="true"></span>Chuỗi thắng</span>
+      </div>
+      <span class="kbd-hint">Phím mũi tên để di chuyển · Enter để đánh</span>
+    </div>
+  </section>
+
+  <aside class="sidebar" aria-label="Điều khiển và phân tích ván đấu">
+    <!-- 1. Game Controls -->
+    <section class="panel" aria-labelledby="controlsHeading">
+      <div class="panel-header">
+        <h2 id="controlsHeading" class="panel-title">Điều khiển</h2>
+        <span id="lastMoveSummary" class="panel-meta mono">Chưa có nước đi</span>
+      </div>
+
+      <div class="field-grid">
+        <div class="field span-2">
+          <label for="gameMode">Chế độ chơi</label>
+          <select id="gameMode" name="gameMode">
             <option value="human_x">Người (X) vs Máy (O)</option>
             <option value="human_o">Máy (X) vs Người (O)</option>
             <option value="ai_vs_ai">Máy (X) vs Máy (O)</option>
             <option value="human_vs_human">Người vs Người</option>
           </select>
-        </label>
+        </div>
       </div>
-      <div class="btn-group">
-        <button id="btnNew" class="primary">Ván mới</button>
-        <button id="btnUndo">Đi lại</button>
-        <button id="btnHint">Gợi ý AI</button>
-        <button id="btnAuto" style="display:none;">Chạy AI vs AI</button>
-      </div>
-    </div>
 
-    <div class="card">
-      <h2>Cấu hình AI</h2>
-      <div class="row">
-        <label>
-          Thuật toán (Máy chính / O)
-          <select id="algoO">
-            <option value="alphabeta">Minimax + Alpha-Beta</option>
-            <option value="minimax">Minimax thuần</option>
-            <option value="mcts_heuristic" selected>MCTS-UCT + Heuristic Rollout</option>
-            <option value="mcts_random">MCTS-UCT + Random Rollout</option>
-            <option value="random">Random</option>
-          </select>
-        </label>
-        <label>
-          Thuật toán X (khi AI vs AI)
-          <select id="algoX">
-            <option value="alphabeta" selected>Minimax + Alpha-Beta</option>
-            <option value="minimax">Minimax thuần</option>
-            <option value="mcts_heuristic">MCTS-UCT + Heuristic Rollout</option>
-            <option value="mcts_random">MCTS-UCT + Random Rollout</option>
-            <option value="random">Random</option>
-          </select>
-        </label>
+      <div class="action-row">
+        <button id="btnAuto" class="btn btn-primary" type="button" hidden>Chạy AI vs AI</button>
+        <button id="btnNew" class="btn btn-primary" type="button">Ván mới</button>
+        <button id="btnUndo" class="btn" type="button" disabled>Đi lại</button>
+        <button id="btnHint" class="btn" type="button">Gợi ý</button>
       </div>
-      <div class="row">
-        <label>
-          Minimax / Alpha-Beta Depth
-          <input id="abDepth" type="number" min="1" max="4" value="3" />
-        </label>
-        <label>
-          MCTS Iterations
-          <input id="mctsIters" type="number" min="100" max="5000" step="100" value="1500" />
-        </label>
-      </div>
-      <div class="row">
-        <label style="grid-column: span 2;">
-          Hằng số UCT (c) — UCT(i) = Wᵢ/Nᵢ + c·√(ln Nₚ / Nᵢ)
-          <input id="mctsC" type="number" min="0.1" max="5" step="0.1" value="1.4" />
-        </label>
-      </div>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>AI Inspector <span id="lastAlgo" style="font-size:0.75rem;color:var(--muted);font-weight:400;">—</span></h2>
-      <div class="metrics">
-        <div class="metric"><div id="mMove" class="val">—</div><div class="lbl">Nước chọn</div></div>
-        <div class="metric"><div id="mNodes" class="val">—</div><div class="lbl">Nodes / Iters</div></div>
-        <div class="metric"><div id="mTime" class="val">—</div><div class="lbl">Thời gian</div></div>
+    <!-- 2. Per-Move Advantage Log -->
+    <section class="panel" aria-labelledby="historyHeading">
+      <div class="panel-header">
+        <h2 id="historyHeading" class="panel-title">Lịch sử &amp; lợi thế từng nước</h2>
+        <span id="historyMeta" class="panel-meta num">0 nước</span>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Ô (r, c)</th>
-            <th>N (Visits)</th>
-            <th>W/N (hoặc Eval)</th>
-            <th>UCT</th>
-          </tr>
-        </thead>
-        <tbody id="topMovesBody">
-          <tr><td colspan="4" style="text-align:center;color:var(--muted);">Chưa có dữ liệu tìm kiếm</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
+
+      <div id="moveLogScroll" class="scroll-table-wrap">
+        <table class="data-table" aria-label="Lịch sử nước đi và lợi thế theo thang đo của từng bên">
+          <thead>
+            <tr>
+              <th scope="col">Nước đi</th>
+              <th scope="col">Ưu thế (thang bên đi)</th>
+              <th scope="col">Δ cùng bên</th>
+            </tr>
+          </thead>
+          <tbody id="moveLogBody">
+            <tr>
+              <td colspan="3" class="empty-state">Chưa có nước đi nào. Chọn một ô trên bàn cờ để bắt đầu.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. Move & AI Candidate Analysis -->
+    <section class="panel" aria-labelledby="inspectorHeading">
+      <div class="panel-header">
+        <h2 id="inspectorHeading" class="panel-title">Phân tích nước đi</h2>
+        <span id="inspectorScope" class="panel-meta">Mới nhất</span>
+      </div>
+
+      <div id="inspectorContext" class="inspector-context" hidden>
+        <strong id="inspectorTitle">—</strong>
+        <span id="inspectorAlgo" class="inspector-algo">—</span>
+      </div>
+      <p id="inspectorScale" class="inspector-scale" hidden></p>
+
+      <div class="kpi-strip">
+        <div class="kpi-item">
+          <div id="kpiLabel1" class="kpi-label">Nước chọn</div>
+          <div id="mMove" class="kpi-value">—</div>
+        </div>
+        <div class="kpi-item">
+          <div id="kpiLabel2" class="kpi-label">Nút / Lượt</div>
+          <div id="mNodes" class="kpi-value">—</div>
+        </div>
+        <div class="kpi-item">
+          <div id="kpiLabel3" class="kpi-label">Thời gian</div>
+          <div id="mTime" class="kpi-value">—</div>
+        </div>
+      </div>
+
+      <div class="scroll-table-wrap">
+        <table class="data-table" aria-label="Các nước ứng viên và lợi thế">
+          <thead id="candidatesHead">
+            <tr>
+              <th scope="col">Ứng viên</th>
+              <th scope="col">Lợi thế</th>
+              <th scope="col">Lượt (N)</th>
+              <th scope="col">UCT</th>
+            </tr>
+          </thead>
+          <tbody id="topMovesBody">
+            <tr>
+              <td colspan="4" class="empty-state">Chưa có dữ liệu tìm kiếm. Đánh một nước hoặc chọn Gợi ý để xem đánh giá các nước ứng viên.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. AI Configuration -->
+    <details class="panel config-panel" open>
+      <summary>
+        <span class="summary-left">
+          <span class="panel-title">Cấu hình AI</span>
+          <span id="configSummary" class="panel-meta mono">MCTS · n=1500 · c=1,4</span>
+        </span>
+        <svg class="summary-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </summary>
+
+      <div class="config-body">
+        <!-- Side X AI Configuration -->
+        <div id="cfgSideX" class="side-config-box" hidden>
+          <div class="side-config-head">
+            <span class="side-config-title">
+              <span class="mark-pill is-x" aria-hidden="true">X</span>
+              <span id="titleCfgX">Máy X</span>
+            </span>
+            <span id="tagCfgX" class="side-config-tag">AB d=3</span>
+          </div>
+          <div class="field-grid">
+            <div class="field span-2">
+              <label for="algoX">Thuật toán bên X</label>
+              <select id="algoX" name="algoX">
+                <option value="alphabeta" selected>Minimax + Alpha-Beta</option>
+                <option value="minimax">Minimax thuần</option>
+                <option value="mcts_heuristic">MCTS-UCT + Heuristic Rollout</option>
+                <option value="mcts_random">MCTS-UCT + Random Rollout</option>
+                <option value="random">Random</option>
+              </select>
+            </div>
+
+            <div id="fieldDepthX" class="field span-2">
+              <label for="depthX">Độ sâu Minimax / Alpha-Beta (X)</label>
+              <input id="depthX" name="depthX" type="number" inputmode="numeric" min="1" max="5" step="1" value="3" />
+            </div>
+
+            <div id="fieldItersX" class="field" hidden>
+              <label for="itersX">Số lượt MCTS (X)</label>
+              <input id="itersX" name="itersX" type="number" inputmode="numeric" min="50" max="1000000" step="100" value="1500" />
+            </div>
+
+            <div id="fieldCX" class="field" hidden>
+              <label for="cX">Hằng số UCT c (X)</label>
+              <input id="cX" name="cX" type="number" inputmode="decimal" min="0" max="5" step="0.1" value="1.4" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Side O AI Configuration -->
+        <div id="cfgSideO" class="side-config-box">
+          <div class="side-config-head">
+            <span class="side-config-title">
+              <span id="pillCfgO" class="mark-pill is-o" aria-hidden="true">O</span>
+              <span id="titleCfgO">Máy O</span>
+            </span>
+            <span id="tagCfgO" class="side-config-tag">MCTS(H) 1.5k · c=1.4</span>
+          </div>
+          <div class="field-grid">
+            <div class="field span-2">
+              <label for="algoO" id="labelAlgoO">Thuật toán bên O</label>
+              <select id="algoO" name="algoO">
+                <option value="alphabeta">Minimax + Alpha-Beta</option>
+                <option value="minimax">Minimax thuần</option>
+                <option value="mcts_heuristic" selected>MCTS-UCT + Heuristic Rollout</option>
+                <option value="mcts_random">MCTS-UCT + Random Rollout</option>
+                <option value="random">Random</option>
+              </select>
+            </div>
+
+            <div id="fieldDepthO" class="field span-2" hidden>
+              <label for="depthO">Độ sâu Minimax / Alpha-Beta (O)</label>
+              <input id="depthO" name="depthO" type="number" inputmode="numeric" min="1" max="5" step="1" value="3" />
+            </div>
+
+            <div id="fieldItersO" class="field">
+              <label for="itersO">Số lượt MCTS (O)</label>
+              <input id="itersO" name="itersO" type="number" inputmode="numeric" min="50" max="1000000" step="100" value="1500" />
+            </div>
+
+            <div id="fieldCO" class="field">
+              <label for="cO">Hằng số UCT c (O)</label>
+              <input id="cO" name="cO" type="number" inputmode="decimal" min="0" max="5" step="0.1" value="1.4" />
+            </div>
+          </div>
+        </div>
+
+        <p id="uctFormulaNote" class="field-hint mono">UCT(i) = Wᵢ/Nᵢ + c · √(ln Nₚ / Nᵢ)</p>
+      </div>
+    </details>
+  </aside>
 </main>
 
 <script>
 const BOARD_SIZE = 30;
 const EMPTY_BOARD = ".".repeat(BOARD_SIZE * BOARD_SIZE);
-let state = {
+const STAR_POINTS = new Set(["15,15", "7,7", "7,22", "22,7", "22,22"]);
+
+const fmtInt = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
+const fmtDec1 = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmtDec3 = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+
+const state = {
   board: EMPTY_BOARD,
   turn: "X",
   status: "ongoing",
   winningLine: [],
   lastMove: null,
   hintMove: null,
-  history: [],
+  previewMove: null, // { row, col, rank }
+  staticEval: 0,     // X perspective
+  history: [],       // snapshots before each move for Undo
+  moveLog: [],       // rich per-move records
+  inspectedIndex: -1, // index into moveLog, or -1 for latest / hint
+  hintInspection: null, // search payload when user clicks Hint
+  focusedCoord: [15, 15],
   busy: false,
   autoRunning: false
 };
 
-function renderBoard() {
+// Cached DOM references for O(1) board updates
+const cellNodes = new Array(BOARD_SIZE * BOARD_SIZE);
+const rowCoordNodes = new Array(BOARD_SIZE);
+const colCoordNodes = new Array(BOARD_SIZE);
+let activeRowCoord = -1;
+let activeColCoord = -1;
+
+/* ============================================================================
+   Formatting Helpers (Vietnamese typographic conventions)
+   ============================================================================ */
+function formatSigned(val, decimals = 0) {
+  const rounded = decimals === 0 ? Math.round(val) : val;
+  if (Math.abs(rounded) < (decimals === 0 ? 0.5 : 0.05)) return "0";
+  const sign = rounded > 0 ? "+" : "−";
+  const abs = Math.abs(rounded);
+  return sign + (decimals === 0 ? fmtInt.format(abs) : fmtDec1.format(abs));
+}
+
+function formatCompactEval(scoreFromMover, mark) {
+  const s = Math.round(scoreFromMover);
+  if (s >= 450000) return `${mark} thắng`;
+  if (s <= -450000) return `${mark === "X" ? "O" : "X"} thắng`;
+  return formatSigned(s);
+}
+
+function formatMinimaxDisplay(scoreFromMover, mark) {
+  const s = Math.round(scoreFromMover);
+  if (s >= 450000) return "Thắng bắt buộc";
+  if (s <= -450000) return "Thua bắt buộc";
+  if (Math.abs(s) < 10) return "Cân bằng (0)";
+  return `${formatSigned(s)} điểm`;
+}
+
+function formatShortIters(n) {
+  if (n >= 1000000) return `${(n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1)}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}k`;
+  return String(n);
+}
+
+function getSideParams(mark) {
+  const s = mark === "X" ? "X" : "O";
+  const algo = document.getElementById(`algo${s}`).value;
+  const rawDepth = parseInt(document.getElementById(`depth${s}`).value, 10);
+  const rawIters = parseInt(document.getElementById(`iters${s}`).value, 10);
+  const rawC = parseFloat(document.getElementById(`c${s}`).value);
+
+  const depth = Number.isFinite(rawDepth) ? Math.min(5, Math.max(1, rawDepth)) : 3;
+  const iters = Number.isFinite(rawIters) ? Math.min(1000000, Math.max(1, rawIters)) : 1500;
+  const c = Number.isFinite(rawC) ? Math.min(10, Math.max(0, rawC)) : 1.4;
+  return { algo, depth, iters, c };
+}
+
+function formatSideShort(params) {
+  if (params.algo === "alphabeta") return `AB d=${params.depth}`;
+  if (params.algo === "minimax") return `MM d=${params.depth}`;
+  if (params.algo === "mcts_heuristic") return `MCTS(H) ${formatShortIters(params.iters)} · c=${params.c}`;
+  if (params.algo === "mcts_random") return `MCTS(R) ${formatShortIters(params.iters)} · c=${params.c}`;
+  return "Random";
+}
+
+function getSideAlgoKey(mark) {
+  const mode = document.getElementById("gameMode").value;
+  if (mode === "human_vs_human") return "human";
+  if (mode === "human_x") return mark === "X" ? "human" : document.getElementById("algoO").value;
+  if (mode === "human_o") return mark === "O" ? "human" : document.getElementById("algoX").value;
+  return mark === "X" ? document.getElementById("algoX").value : document.getElementById("algoO").value;
+}
+
+function getSideConfig(mark) {
+  const algoKey = getSideAlgoKey(mark);
+  const { depth, iters, c } = getSideParams(mark);
+
+  if (algoKey === "human") {
+    return {
+      kind: "human",
+      algoKey,
+      label: "Người chơi",
+      scaleText: `Thang tham chiếu: Heuristic tĩnh (d=0), >0 lợi ${mark}`
+    };
+  }
+  if (algoKey === "mcts_heuristic" || algoKey === "mcts_random") {
+    const rollout = algoKey === "mcts_heuristic" ? "Heuristic" : "Random";
+    return {
+      kind: "mcts",
+      algoKey,
+      label: `MCTS-UCT (${rollout})`,
+      scaleText: `Thang MCTS (n=${fmtInt.format(iters)}, c=${c}): UCT & W/N ∈ [0–100%] góc nhìn ${mark}`
+    };
+  }
+  if (algoKey === "alphabeta" || algoKey === "minimax") {
+    const name = algoKey === "alphabeta" ? "Alpha-Beta" : "Minimax";
+    return {
+      kind: "minimax",
+      algoKey,
+      label: `${name} (d=${depth})`,
+      scaleText: `Thang Max/Min (d=${depth}): góc nhìn ${mark} (>0 lợi ${mark}, ±10⁶ thắng/thua)`
+    };
+  }
+  return {
+    kind: "random",
+    algoKey: "random",
+    label: "Random",
+    scaleText: "Chọn ngẫu nhiên — không dùng hàm chấm điểm"
+  };
+}
+
+function findPrevSameSideMove(mark, kind) {
+  for (let i = state.moveLog.length - 1; i >= 0; i--) {
+    const item = state.moveLog[i];
+    if (item.mark === mark && item.nativeEval && item.nativeEval.kind === kind) {
+      return item;
+    }
+  }
+  return null;
+}
+
+function buildNativeEval({ mark, source, searchData, staticBefore, staticAfter }) {
+  // 1. Human move -> Static heuristic (depth 0)
+  if (source === "human" || !searchData) {
+    const beforeMover = mark === "X" ? staticBefore : -staticBefore;
+    const afterMover = mark === "X" ? staticAfter : -staticAfter;
+    const diff = afterMover - beforeMover;
+    return {
+      kind: "human",
+      score: afterMover,
+      primaryText: formatMinimaxDisplay(afterMover, mark),
+      compactText: Math.abs(afterMover) < 10 ? "Cân bằng (0)" : `${formatSigned(afterMover)} điểm`,
+      extraText: "",
+      subText: "Heuristic tĩnh (d=0)",
+      scaleNote: `Thang đo: Heuristic tĩnh Minimax (d=0) góc nhìn ${mark} (>0 lợi ${mark}) — chỉ mang tính tham chiếu.`,
+      tone: afterMover > 25 ? "up" : (afterMover < -25 ? "down" : "flat"),
+      deltaText: formatSigned(diff),
+      deltaDir: diff > 15 ? "up" : (diff < -15 ? "down" : "flat"),
+      deltaTitle: `Biến động heuristic tĩnh của ${mark} sau nước đi này`
+    };
+  }
+
+  const topList = searchData.top_moves || [];
+  const top0 = topList[0] || null;
+  const isMcts = !!(top0 && top0.visits > 0);
+  const algoName = searchData.algo || "";
+  const isMinimax = algoName.startsWith("Minimax") || algoName.startsWith("AlphaBeta");
+
+  // 2. MCTS-UCT -> UCT + W/N (%)
+  if (isMcts) {
+    const uctVal = top0.uct;
+    const uctStr = uctVal >= 9998 ? "∞" : fmtDec3.format(uctVal);
+    const wrPct = top0.win_rate * 100;
+    const prev = findPrevSameSideMove(mark, "mcts");
+
+    let deltaText = "—";
+    let deltaDir = "flat";
+    let deltaTitle = `Lượt MCTS đầu tiên của ${mark}`;
+    if (prev) {
+      const dWr = wrPct - prev.nativeEval.winRate;
+      deltaText = `${formatSigned(dWr, 1)}%`;
+      deltaDir = dWr >= 1.5 ? "up" : (dWr <= -1.5 ? "down" : "flat");
+      const dUctStr = (uctVal < 9998 && prev.nativeEval.uct < 9998)
+        ? ` · Δ UCT ${formatSigned(uctVal - prev.nativeEval.uct, 1)}`
+        : "";
+      deltaTitle = `Biến động tỷ lệ thắng W/N so với lượt MCTS trước của ${mark}${dUctStr}`;
+    }
+
+    return {
+      kind: "mcts",
+      uct: uctVal,
+      winRate: wrPct,
+      visits: top0.visits,
+      primaryText: `UCT ${uctStr}`,
+      compactText: `UCT ${uctStr}`,
+      extraText: `W/N ${fmtDec1.format(wrPct)}%`,
+      subText: `W/N ${fmtDec1.format(wrPct)}% · ${fmtDec1.format(searchData.time_ms)} ms`,
+      scaleNote: `Thang đo: MCTS-UCT — chỉ số UCT = Wᵢ/Nᵢ + c·√(ln Nₚ / Nᵢ) và tỷ lệ thắng W/N ∈ [0%–100%] của ${mark}.`,
+      tone: wrPct >= 55 ? "up" : (wrPct <= 45 ? "down" : "flat"),
+      deltaText,
+      deltaDir,
+      deltaTitle
+    };
+  }
+
+  // 3. Minimax / Alpha-Beta -> Max/Min search score from mover's perspective
+  if (isMinimax) {
+    const moverScore = mark === "X" ? searchData.eval : -searchData.eval;
+    const prev = findPrevSameSideMove(mark, "minimax");
+
+    let deltaText = "—";
+    let deltaDir = "flat";
+    let deltaTitle = `Lượt Minimax/Alpha-Beta đầu tiên của ${mark}`;
+    if (prev) {
+      const dScore = moverScore - prev.nativeEval.score;
+      if (Math.abs(moverScore) >= 450000 || Math.abs(prev.nativeEval.score) >= 450000) {
+        deltaText = moverScore > prev.nativeEval.score ? "Thắng" : (moverScore < prev.nativeEval.score ? "Thua" : "0");
+      } else {
+        deltaText = formatSigned(dScore);
+      }
+      deltaDir = dScore > 20 ? "up" : (dScore < -20 ? "down" : "flat");
+      deltaTitle = `Biến động điểm Max/Min so với lượt tìm kiếm trước của ${mark}`;
+    }
+
+    return {
+      kind: "minimax",
+      score: moverScore,
+      primaryText: formatMinimaxDisplay(moverScore, mark),
+      compactText: formatCompactEval(moverScore, mark),
+      extraText: searchData.nodes != null ? `${fmtInt.format(searchData.nodes)} nút` : "",
+      subText: `${algoName} · ${fmtDec1.format(searchData.time_ms)} ms`,
+      scaleNote: `Thang đo: ${algoName} — điểm Max/Min góc nhìn ${mark} (>0 lợi ${mark}, <0 bất lợi, ±10⁶ thắng/thua).`,
+      tone: moverScore > 25 ? "up" : (moverScore < -25 ? "down" : "flat"),
+      deltaText,
+      deltaDir,
+      deltaTitle
+    };
+  }
+
+  // 4. Random strategy
+  const moverStatic = mark === "X" ? staticAfter : -staticAfter;
+  return {
+    kind: "random",
+    score: null,
+    primaryText: "Ngẫu nhiên",
+    compactText: "Ngẫu nhiên",
+    extraText: `Tham chiếu ${formatSigned(moverStatic)}`,
+    subText: `Random · ${fmtDec1.format(searchData.time_ms)} ms`,
+    scaleNote: "Thang đo: Chiến lược Random — chọn nước ngẫu nhiên, không có hàm đánh giá.",
+    tone: "flat",
+    deltaText: "—",
+    deltaDir: "flat",
+    deltaTitle: "Thuật toán ngẫu nhiên không có chỉ số so sánh"
+  };
+}
+
+function announce(msg) {
+  const el = document.getElementById("srAnnounce");
+  el.textContent = "";
+  requestAnimationFrame(() => { el.textContent = msg; });
+}
+
+function showError(msg) {
+  const banner = document.getElementById("errorBanner");
+  document.getElementById("errorText").textContent = msg;
+  banner.hidden = false;
+}
+
+function clearError() {
+  document.getElementById("errorBanner").hidden = true;
+}
+
+/* ============================================================================
+   Theme Switch (single data-theme mechanism + transition suppression)
+   ============================================================================ */
+function syncThemeButton() {
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  const btn = document.getElementById("btnTheme");
+  btn.setAttribute("aria-label", isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối");
+}
+
+function toggleTheme() {
+  document.documentElement.classList.add("no-transitions");
+  void document.documentElement.offsetHeight;
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  if (isDark) {
+    document.documentElement.removeAttribute("data-theme");
+    try { localStorage.setItem("ttt-theme", "light"); } catch (_) {}
+  } else {
+    document.documentElement.setAttribute("data-theme", "dark");
+    try { localStorage.setItem("ttt-theme", "dark"); } catch (_) {}
+  }
+  syncThemeButton();
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      document.documentElement.classList.remove("no-transitions");
+    });
+  });
+}
+
+/* ============================================================================
+   Board Construction (built once, updated in-place for focus & performance)
+   ============================================================================ */
+function setActiveCoords(r, c) {
+  if (activeRowCoord >= 0 && rowCoordNodes[activeRowCoord]) {
+    rowCoordNodes[activeRowCoord].classList.remove("is-active");
+  }
+  if (activeColCoord >= 0 && colCoordNodes[activeColCoord]) {
+    colCoordNodes[activeColCoord].classList.remove("is-active");
+  }
+  activeRowCoord = r;
+  activeColCoord = c;
+  if (r >= 0 && rowCoordNodes[r]) rowCoordNodes[r].classList.add("is-active");
+  if (c >= 0 && colCoordNodes[c]) colCoordNodes[c].classList.add("is-active");
+  document.getElementById("hoverCoord").textContent = (r >= 0 && c >= 0) ? `(${r}, ${c})` : "(—, —)";
+}
+
+function setRovingFocus(r, c, moveFocus = false) {
+  const [prevR, prevC] = state.focusedCoord;
+  const prevBtn = cellNodes[prevR * BOARD_SIZE + prevC];
+  if (prevBtn) prevBtn.tabIndex = -1;
+  state.focusedCoord = [r, c];
+  const nextBtn = cellNodes[r * BOARD_SIZE + c];
+  if (nextBtn) {
+    nextBtn.tabIndex = 0;
+    if (moveFocus) {
+      nextBtn.focus();
+      setActiveCoords(r, c);
+    }
+  }
+}
+
+function initBoardDOM() {
   const grid = document.getElementById("boardGrid");
   grid.innerHTML = "";
-  const winSet = new Set(state.winningLine.map(([r, c]) => `${r},${c}`));
 
-  grid.appendChild(document.createElement("div"));
+  const corner = document.createElement("div");
+  corner.className = "coord-cell";
+  corner.setAttribute("aria-hidden", "true");
+  grid.appendChild(corner);
+
   for (let c = 0; c < BOARD_SIZE; c++) {
     const lbl = document.createElement("div");
-    lbl.className = "coord";
-    lbl.textContent = c;
+    lbl.className = "coord-cell";
+    lbl.textContent = String(c);
+    lbl.setAttribute("aria-hidden", "true");
+    colCoordNodes[c] = lbl;
     grid.appendChild(lbl);
   }
 
   for (let r = 0; r < BOARD_SIZE; r++) {
     const rlbl = document.createElement("div");
-    rlbl.className = "coord";
-    rlbl.textContent = r;
+    rlbl.className = "coord-cell";
+    rlbl.textContent = String(r);
+    rlbl.setAttribute("aria-hidden", "true");
+    rowCoordNodes[r] = rlbl;
     grid.appendChild(rlbl);
 
     for (let c = 0; c < BOARD_SIZE; c++) {
-      const ch = state.board[r * BOARD_SIZE + c];
-      const cell = document.createElement("div");
-      cell.className = "cell";
-      if (ch === "X") { cell.textContent = "X"; cell.classList.add("occupied", "mark-x"); }
-      if (ch === "O") { cell.textContent = "O"; cell.classList.add("occupied", "mark-o"); }
-      if (state.lastMove && state.lastMove[0] === r && state.lastMove[1] === c) {
-        cell.classList.add("last-move");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = STAR_POINTS.has(`${r},${c}`) ? "board-cell star-point" : "board-cell";
+      btn.dataset.row = String(r);
+      btn.dataset.col = String(c);
+      btn.tabIndex = (r === 15 && c === 15) ? 0 : -1;
+      btn.setAttribute("aria-label", `Ô hàng ${r}, cột ${c}, trống`);
+      cellNodes[r * BOARD_SIZE + c] = btn;
+      grid.appendChild(btn);
+    }
+  }
+
+  grid.addEventListener("click", (e) => {
+    const btn = e.target.closest(".board-cell");
+    if (!btn) return;
+    const r = Number(btn.dataset.row);
+    const c = Number(btn.dataset.col);
+    setRovingFocus(r, c, false);
+    onCellClick(r, c);
+  });
+
+  grid.addEventListener("pointerover", (e) => {
+    const btn = e.target.closest(".board-cell");
+    if (!btn) return;
+    setActiveCoords(Number(btn.dataset.row), Number(btn.dataset.col));
+  });
+
+  grid.addEventListener("pointerleave", () => {
+    setActiveCoords(-1, -1);
+  });
+
+  grid.addEventListener("focusin", (e) => {
+    const btn = e.target.closest(".board-cell");
+    if (!btn) return;
+    const r = Number(btn.dataset.row);
+    const c = Number(btn.dataset.col);
+    setRovingFocus(r, c, false);
+    setActiveCoords(r, c);
+  });
+
+  grid.addEventListener("keydown", (e) => {
+    const btn = e.target.closest(".board-cell");
+    if (!btn) return;
+    let r = Number(btn.dataset.row);
+    let c = Number(btn.dataset.col);
+    let handled = true;
+
+    if (e.key === "ArrowUp") r = Math.max(0, r - 1);
+    else if (e.key === "ArrowDown") r = Math.min(BOARD_SIZE - 1, r + 1);
+    else if (e.key === "ArrowLeft") c = Math.max(0, c - 1);
+    else if (e.key === "ArrowRight") c = Math.min(BOARD_SIZE - 1, c + 1);
+    else if (e.key === "Home") c = 0;
+    else if (e.key === "End") c = BOARD_SIZE - 1;
+    else handled = false;
+
+    if (handled) {
+      e.preventDefault();
+      setRovingFocus(r, c, true);
+    }
+  });
+}
+
+function renderBoard() {
+  const winSet = new Set(state.winningLine.map(([r, c]) => `${r},${c}`));
+  const inspectedEntry = state.inspectedIndex >= 0 ? state.moveLog[state.inspectedIndex] : null;
+  const selectedCoord = inspectedEntry ? inspectedEntry.move : null;
+
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      const idx = r * BOARD_SIZE + c;
+      const ch = state.board[idx];
+      const cell = cellNodes[idx];
+
+      cell.textContent = ch === "." ? "" : ch;
+      cell.classList.toggle("occupied", ch !== ".");
+      cell.classList.toggle("mark-x", ch === "X");
+      cell.classList.toggle("mark-o", ch === "O");
+
+      const isLast = !!(state.lastMove && state.lastMove[0] === r && state.lastMove[1] === c);
+      const isWin = winSet.has(`${r},${c}`);
+      const isHint = !!(state.hintMove && state.hintMove[0] === r && state.hintMove[1] === c);
+      const isSelected = !!(selectedCoord && selectedCoord[0] === r && selectedCoord[1] === c && !isLast);
+      const isPreview = !!(state.previewMove && state.previewMove.row === r && state.previewMove.col === c);
+
+      cell.classList.toggle("last-move", isLast);
+      cell.classList.toggle("win-cell", isWin);
+      cell.classList.toggle("hint-cell", isHint);
+      cell.classList.toggle("selected-move", isSelected);
+      cell.classList.toggle("preview-cell", isPreview);
+
+      if (isPreview && state.previewMove.rank) {
+        cell.dataset.previewRank = `#${state.previewMove.rank}`;
+      } else {
+        delete cell.dataset.previewRank;
       }
-      if (winSet.has(`${r},${c}`)) {
-        cell.classList.add("win-cell");
-      }
-      if (state.hintMove && state.hintMove[0] === r && state.hintMove[1] === c) {
-        cell.classList.add("hint-cell");
-      }
-      cell.addEventListener("click", () => onCellClick(r, c));
-      grid.appendChild(cell);
+
+      const stateParts = [];
+      if (ch === ".") stateParts.push("trống");
+      else stateParts.push(`quân ${ch}`);
+      if (isLast) stateParts.push("nước vừa đi");
+      if (isHint) stateParts.push("gợi ý AI");
+      if (isWin) stateParts.push("chuỗi thắng");
+      cell.setAttribute("aria-label", `Ô hàng ${r}, cột ${c}, ${stateParts.join(", ")}`);
     }
   }
 }
 
-function updateEvalBar(scoreX) {
-  const prob = 1 / (1 + Math.exp(-scoreX / 4000));
-  document.getElementById("evalX").style.width = `${(prob * 100).toFixed(1)}%`;
-  const sign = scoreX > 0 ? "+" : "";
-  document.getElementById("evalText").textContent = `${sign}${Math.round(scoreX)}`;
+function setPreviewMove(moveObj) {
+  state.previewMove = moveObj;
+  renderBoard();
 }
 
-function updateStatusUI() {
-  const el = document.getElementById("statusText");
-  const placed = [...state.board].filter(ch => ch !== ".").length;
-  document.getElementById("moveCount").textContent = `Nước: ${placed}`;
+/* ============================================================================
+   Status & Position UI
+   ============================================================================ */
+function renderSideCard(mark) {
+  const cfg = getSideConfig(mark);
+  const labelEl = document.getElementById(mark === "X" ? "sideXLabel" : "sideOLabel");
+  const scoreEl = document.getElementById(mark === "X" ? "sideXScore" : "sideOScore");
+  const scaleEl = document.getElementById(mark === "X" ? "sideXScale" : "sideOScale");
+  const deltaEl = document.getElementById(mark === "X" ? "sideXDelta" : "sideODelta");
 
-  if (state.status === "x_win") el.textContent = "Kết thúc: X THẮNG (5 quân thẳng hàng)!";
-  else if (state.status === "o_win") el.textContent = "Kết thúc: O THẮNG (5 quân thẳng hàng)!";
-  else if (state.status === "draw") el.textContent = "Kết thúc: HÒA!";
-  else el.textContent = `Lượt đi: ${state.turn}`;
+  labelEl.textContent = `Bên ${mark} · ${cfg.label}`;
+  scaleEl.textContent = cfg.scaleText;
+
+  // Find latest move made by this side
+  let lastBySide = null;
+  for (let i = state.moveLog.length - 1; i >= 0; i--) {
+    if (state.moveLog[i].mark === mark) {
+      lastBySide = state.moveLog[i];
+      break;
+    }
+  }
+
+  // Terminal game states
+  if (state.status === "x_win" || state.status === "o_win" || state.status === "draw") {
+    const won = (state.status === "x_win" && mark === "X") || (state.status === "o_win" && mark === "O");
+    const draw = state.status === "draw";
+    scoreEl.className = `side-eval-score ${draw ? "" : (won ? "is-up" : "is-down")}`;
+    const lastDetail = lastBySide && lastBySide.nativeEval
+      ? `<span class="side-eval-extra">(${lastBySide.nativeEval.primaryText}${lastBySide.nativeEval.extraText ? " · " + lastBySide.nativeEval.extraText : ""})</span>`
+      : "";
+    scoreEl.innerHTML = `<span>${draw ? "Hòa" : (won ? "Thắng" : "Thua")}</span>${lastDetail}`;
+    deltaEl.textContent = "";
+    deltaEl.className = "delta-val is-flat";
+    return;
+  }
+
+  // Live Human static heuristic reference
+  if (cfg.kind === "human") {
+    if (state.moveLog.length === 0) {
+      scoreEl.className = "side-eval-score is-muted";
+      scoreEl.textContent = "Cân bằng (0)";
+      deltaEl.textContent = "";
+      deltaEl.className = "delta-val is-flat";
+      return;
+    }
+    const moverScore = mark === "X" ? state.staticEval : -state.staticEval;
+    const toneClass = moverScore > 25 ? "is-up" : (moverScore < -25 ? "is-down" : "");
+    scoreEl.className = `side-eval-score ${toneClass}`;
+    scoreEl.textContent = formatMinimaxDisplay(moverScore, mark);
+    if (lastBySide && lastBySide.nativeEval) {
+      deltaEl.textContent = lastBySide.nativeEval.deltaText;
+      deltaEl.className = `delta-val is-${lastBySide.nativeEval.deltaDir}`;
+      deltaEl.title = lastBySide.nativeEval.deltaTitle;
+    } else {
+      deltaEl.textContent = "";
+      deltaEl.className = "delta-val is-flat";
+    }
+    return;
+  }
+
+  // AI side (MCTS / Minimax / Random)
+  if (!lastBySide || !lastBySide.nativeEval) {
+    scoreEl.className = "side-eval-score is-muted";
+    scoreEl.textContent = "Chờ lượt đầu";
+    deltaEl.textContent = "";
+    deltaEl.className = "delta-val is-flat";
+    return;
+  }
+
+  const ne = lastBySide.nativeEval;
+  const toneClass = ne.tone === "up" ? "is-up" : (ne.tone === "down" ? "is-down" : "");
+  scoreEl.className = `side-eval-score ${toneClass}`;
+  const extraHtml = ne.extraText ? `<span class="side-eval-extra">${ne.extraText}</span>` : "";
+  scoreEl.innerHTML = `<span>${ne.primaryText}</span>${extraHtml}`;
+  deltaEl.textContent = ne.deltaText === "—" ? "" : `Δ ${ne.deltaText}`;
+  deltaEl.className = `delta-val is-${ne.deltaDir}`;
+  deltaEl.title = ne.deltaTitle;
+}
+
+function updatePositionUI() {
+  const pill = document.getElementById("turnPill");
+  const statusEl = document.getElementById("statusText");
+  const moveCountEl = document.getElementById("moveCount");
+  const lastMoveEl = document.getElementById("lastMoveSummary");
+
+  const placed = state.moveLog.length;
+  moveCountEl.textContent = fmtInt.format(placed);
+
+  if (state.status === "x_win") {
+    pill.textContent = "X";
+    pill.className = "mark-pill is-x";
+    statusEl.textContent = "X thắng — 5 quân thẳng hàng";
+  } else if (state.status === "o_win") {
+    pill.textContent = "O";
+    pill.className = "mark-pill is-o";
+    statusEl.textContent = "O thắng — 5 quân thẳng hàng";
+  } else if (state.status === "draw") {
+    pill.textContent = "=";
+    pill.className = "mark-pill is-neutral";
+    statusEl.textContent = "Ván đấu hòa";
+  } else {
+    pill.textContent = state.turn;
+    pill.className = `mark-pill ${state.turn === "X" ? "is-x" : "is-o"}`;
+    statusEl.textContent = `Lượt đi: ${state.turn}`;
+  }
+
+  renderSideCard("X");
+  renderSideCard("O");
+
+  if (state.moveLog.length > 0) {
+    const last = state.moveLog[state.moveLog.length - 1];
+    lastMoveEl.textContent = `Vừa đi: ${last.mark} (${last.move[0]}, ${last.move[1]})`;
+  } else {
+    lastMoveEl.textContent = "Chưa có nước đi";
+  }
+
+  document.getElementById("btnUndo").disabled = state.busy || state.history.length === 0;
+  document.getElementById("btnHint").disabled = state.busy || state.status !== "ongoing";
 }
 
 function setThinking(busy, label = "") {
   state.busy = busy;
   const badge = document.getElementById("thinkingBadge");
-  if (busy) {
-    badge.className = "badge badge-warn";
-    badge.textContent = label || "AI đang suy nghĩ...";
-  } else {
-    badge.className = "badge badge-idle";
-    badge.textContent = "Sẵn sàng";
+  const txt = document.getElementById("thinkingText");
+  badge.dataset.busy = busy ? "true" : "false";
+  txt.textContent = busy ? (label || "AI đang tính…") : "Sẵn sàng";
+  document.getElementById("btnUndo").disabled = busy || state.history.length === 0;
+  document.getElementById("btnHint").disabled = busy || state.status !== "ongoing";
+}
+
+/* ============================================================================
+   Per-Move Advantage Log Rendering
+   ============================================================================ */
+function renderMoveLog() {
+  const tbody = document.getElementById("moveLogBody");
+  const meta = document.getElementById("historyMeta");
+  const count = state.moveLog.length;
+  meta.textContent = `${fmtInt.format(count)} nước`;
+
+  if (count === 0) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-state">Chưa có nước đi nào. Chọn một ô trên bàn cờ để bắt đầu.</td></tr>`;
+    return;
+  }
+
+  const activeIdx = state.inspectedIndex >= 0 ? state.inspectedIndex : (state.hintInspection ? -1 : count - 1);
+  const frag = document.createDocumentFragment();
+
+  state.moveLog.forEach((entry, idx) => {
+    const tr = document.createElement("tr");
+    tr.className = "move-row" + (idx === activeIdx ? " is-selected" : "");
+
+    const ne = entry.nativeEval;
+    const toneClass = ne.tone === "up" ? "is-up" : (ne.tone === "down" ? "is-down" : "is-flat");
+    const deltaClass = `is-${ne.deltaDir}`;
+    const markCls = entry.mark === "X" ? "is-x" : "is-o";
+
+    tr.innerHTML = `
+      <td>
+        <button type="button" class="move-cell-btn" data-move-index="${idx}" aria-pressed="${idx === activeIdx ? "true" : "false"}">
+          <span class="move-num">#${entry.index}</span>
+          <span class="mark-inline ${markCls}">${entry.mark}</span>
+          <span class="mono">(${entry.move[0]}, ${entry.move[1]})</span>
+        </button>
+      </td>
+      <td>
+        <div class="adv-cell">
+          <span class="delta-val ${toneClass}">${ne.compactText}</span>
+          <span class="adv-sub">${ne.subText}</span>
+        </div>
+      </td>
+      <td>
+        <span class="delta-val ${deltaClass}" title="${ne.deltaTitle}">${ne.deltaText}</span>
+      </td>
+    `;
+
+    tr.addEventListener("click", () => {
+      state.hintInspection = null;
+      state.inspectedIndex = idx;
+      renderMoveLog();
+      renderInspector();
+      renderBoard();
+    });
+
+    tr.addEventListener("pointerenter", () => {
+      setPreviewMove({ row: entry.move[0], col: entry.move[1], rank: null });
+    });
+
+    tr.addEventListener("pointerleave", () => {
+      setPreviewMove(null);
+    });
+
+    frag.appendChild(tr);
+  });
+
+  tbody.innerHTML = "";
+  tbody.appendChild(frag);
+
+  if (state.inspectedIndex === -1) {
+    const scroller = document.getElementById("moveLogScroll");
+    scroller.scrollTop = scroller.scrollHeight;
   }
 }
 
+/* ============================================================================
+   Move & AI Candidate Inspector Rendering
+   ============================================================================ */
+function renderInspector() {
+  const scopeEl = document.getElementById("inspectorScope");
+  const ctxEl = document.getElementById("inspectorContext");
+  const scaleEl = document.getElementById("inspectorScale");
+  const titleEl = document.getElementById("inspectorTitle");
+  const algoEl = document.getElementById("inspectorAlgo");
+  const lbl1 = document.getElementById("kpiLabel1");
+  const lbl2 = document.getElementById("kpiLabel2");
+  const lbl3 = document.getElementById("kpiLabel3");
+  const v1 = document.getElementById("mMove");
+  const v2 = document.getElementById("mNodes");
+  const v3 = document.getElementById("mTime");
+  const thead = document.getElementById("candidatesHead");
+  const tbody = document.getElementById("topMovesBody");
+
+  // Determine what we are inspecting: explicit Hint > selected moveLog entry > latest moveLog entry
+  let searchData = null;
+  let inspectedEntry = null;
+  let moveMark = state.turn;
+  let scaleNote = "";
+
+  if (state.hintInspection) {
+    searchData = state.hintInspection.data;
+    moveMark = state.hintInspection.mark;
+    scopeEl.textContent = "Gợi ý hiện tại";
+    ctxEl.hidden = false;
+    titleEl.textContent = `Gợi ý cho ${moveMark}`;
+    algoEl.textContent = searchData.algo || "—";
+    const list0 = searchData.top_moves && searchData.top_moves[0];
+    if (list0 && list0.visits > 0) {
+      scaleNote = `Thang đo: MCTS-UCT — chỉ số UCT = Wᵢ/Nᵢ + c·√(ln Nₚ / Nᵢ) và tỷ lệ thắng W/N ∈ [0%–100%] của ${moveMark}.`;
+    } else if ((searchData.algo || "").startsWith("Minimax") || (searchData.algo || "").startsWith("AlphaBeta")) {
+      scaleNote = `Thang đo: ${searchData.algo} — điểm Max/Min góc nhìn ${moveMark} (>0 lợi ${moveMark}, ±10⁶ thắng/thua).`;
+    } else {
+      scaleNote = "Thang đo: Chọn ngẫu nhiên — không chấm điểm tìm kiếm.";
+    }
+  } else if (state.moveLog.length > 0) {
+    const idx = state.inspectedIndex >= 0 ? state.inspectedIndex : state.moveLog.length - 1;
+    inspectedEntry = state.moveLog[idx];
+    moveMark = inspectedEntry.mark;
+    searchData = inspectedEntry.searchData || null;
+    scopeEl.textContent = idx === state.moveLog.length - 1 ? "Nước mới nhất" : `Đang xem nước #${inspectedEntry.index}`;
+    ctxEl.hidden = false;
+    titleEl.textContent = `Nước #${inspectedEntry.index} · ${inspectedEntry.mark} (${inspectedEntry.move[0]}, ${inspectedEntry.move[1]})`;
+    algoEl.textContent = searchData ? (searchData.algo || "AI") : "Người chơi";
+    scaleNote = inspectedEntry.nativeEval ? inspectedEntry.nativeEval.scaleNote : "";
+  } else {
+    scopeEl.textContent = "Chưa có dữ liệu";
+    ctxEl.hidden = true;
+    scaleEl.hidden = true;
+    lbl1.textContent = "Nước chọn";
+    lbl2.textContent = "Nút / Lượt";
+    lbl3.textContent = "Thời gian";
+    v1.textContent = "—";
+    v2.textContent = "—";
+    v3.textContent = "—";
+    thead.innerHTML = `<tr><th scope="col">Ứng viên</th><th scope="col">UCT / Điểm</th><th scope="col">W/N · Chênh</th><th scope="col">Lượt (N)</th></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Chưa có dữ liệu tìm kiếm. Đánh một nước hoặc chọn Gợi ý để xem đánh giá các nước ứng viên.</td></tr>`;
+    return;
+  }
+
+  scaleEl.textContent = scaleNote;
+  scaleEl.hidden = !scaleNote;
+
+  // Case A: Human move inspected (show static heuristic reference)
+  if (!searchData && inspectedEntry) {
+    const beforeMover = inspectedEntry.mark === "X" ? inspectedEntry.staticEvalBefore : -inspectedEntry.staticEvalBefore;
+    const afterMover = inspectedEntry.mark === "X" ? inspectedEntry.staticEvalAfter : -inspectedEntry.staticEvalAfter;
+
+    lbl1.textContent = "Trước nước đi";
+    lbl2.textContent = "Sau nước đi";
+    lbl3.textContent = `Δ của ${inspectedEntry.mark}`;
+    v1.textContent = formatSigned(beforeMover);
+    v2.textContent = formatSigned(afterMover);
+    v3.textContent = inspectedEntry.nativeEval.deltaText;
+
+    thead.innerHTML = `<tr><th scope="col">Thông tin nước đi</th><th scope="col">Giá trị</th></tr>`;
+    tbody.innerHTML = `
+      <tr>
+        <td>Điểm heuristic tĩnh (${inspectedEntry.mark})</td>
+        <td class="mono">${formatMinimaxDisplay(afterMover, inspectedEntry.mark)}</td>
+      </tr>
+      <tr>
+        <td>Biến động heuristic (${inspectedEntry.mark})</td>
+        <td class="mono">${inspectedEntry.nativeEval.deltaText} điểm</td>
+      </tr>
+      <tr>
+        <td colspan="2" class="empty-state">Nước đi của người chơi không có cây tìm kiếm AI. Chọn một nước của AI hoặc nhấn Gợi ý để xem bảng ứng viên theo thang đo của thuật toán.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  // Case B: AI move or Hint inspected
+  const list = searchData.top_moves || [];
+  const isMcts = list.length > 0 && list[0].visits > 0;
+
+  lbl1.textContent = "Nước tối ưu";
+  lbl2.textContent = isMcts ? "Mô phỏng (N)" : "Số nút duyệt";
+  lbl3.textContent = "Thời gian";
+  v1.textContent = searchData.move ? `(${searchData.move[0]}, ${searchData.move[1]})` : "—";
+  v2.textContent = searchData.nodes != null ? fmtInt.format(searchData.nodes) : "—";
+  v3.textContent = searchData.time_ms != null ? `${fmtDec1.format(searchData.time_ms)} ms` : "—";
+
+  if (list.length === 0) {
+    thead.innerHTML = `<tr><th scope="col">Ứng viên</th><th scope="col">Đánh giá</th></tr>`;
+    tbody.innerHTML = `<tr><td colspan="2" class="empty-state">Thuật toán này không xuất danh sách nước ứng viên (Random).</td></tr>`;
+    return;
+  }
+
+  if (isMcts) {
+    thead.innerHTML = `
+      <tr>
+        <th scope="col">Ứng viên</th>
+        <th scope="col">UCT</th>
+        <th scope="col">W/N (${moveMark})</th>
+        <th scope="col">Lượt (N)</th>
+      </tr>
+    `;
+  } else {
+    thead.innerHTML = `
+      <tr>
+        <th scope="col">Ứng viên</th>
+        <th scope="col">Điểm Max/Min (${moveMark})</th>
+        <th scope="col">So với #1</th>
+      </tr>
+    `;
+  }
+
+  const bestVal = isMcts ? list[0].win_rate : list[0].eval;
+  const frag = document.createDocumentFragment();
+
+  list.forEach((item, i) => {
+    const tr = document.createElement("tr");
+    tr.className = "cand-row" + (i === 0 ? " is-best" : "");
+    tr.tabIndex = 0;
+
+    if (isMcts) {
+      const wrPct = item.win_rate * 100;
+      const diffPct = (item.win_rate - bestVal) * 100;
+      const diffText = i === 0 ? "Tốt nhất" : `${formatSigned(diffPct, 1)}%`;
+      const wrClass = wrPct >= 55 ? "is-up" : (wrPct <= 45 ? "is-down" : "is-flat");
+
+      tr.innerHTML = `
+        <td>
+          <span class="rank-tag">#${i + 1}</span>
+          <span class="mono">(${item.row}, ${item.col})</span>
+        </td>
+        <td class="mono">${item.uct >= 9998 ? "∞" : fmtDec3.format(item.uct)}</td>
+        <td>
+          <div class="adv-cell">
+            <span class="delta-val ${wrClass}">${fmtDec1.format(wrPct)}%</span>
+            <span class="adv-sub">${diffText}</span>
+          </div>
+        </td>
+        <td class="mono">${fmtInt.format(item.visits)}</td>
+      `;
+    } else {
+      const scoreText = formatCompactEval(item.eval, moveMark);
+      const diff = item.eval - bestVal;
+      const diffText = i === 0 ? "Tốt nhất" : formatSigned(diff);
+      const scoreClass = item.eval > 25 ? "is-up" : (item.eval < -25 ? "is-down" : "is-flat");
+
+      tr.innerHTML = `
+        <td>
+          <span class="rank-tag">#${i + 1}</span>
+          <span class="mono">(${item.row}, ${item.col})</span>
+        </td>
+        <td><span class="delta-val ${scoreClass}">${scoreText}</span></td>
+        <td class="mono" style="color: var(--color-text-muted);">${diffText}</td>
+      `;
+    }
+
+    const preview = { row: item.row, col: item.col, rank: i + 1 };
+    tr.addEventListener("pointerenter", () => setPreviewMove(preview));
+    tr.addEventListener("pointerleave", () => setPreviewMove(null));
+    tr.addEventListener("focus", () => setPreviewMove(preview));
+    tr.addEventListener("blur", () => setPreviewMove(null));
+    tr.addEventListener("click", () => {
+      setRovingFocus(item.row, item.col, false);
+      setPreviewMove(preview);
+    });
+
+    frag.appendChild(tr);
+  });
+
+  tbody.innerHTML = "";
+  tbody.appendChild(frag);
+}
+
+/* ============================================================================
+   Contextual AI Config & Controls Visibility
+   ============================================================================ */
+function syncSidePanel(mark) {
+  const s = mark === "X" ? "X" : "O";
+  const params = getSideParams(s);
+  const isDepth = params.algo === "minimax" || params.algo === "alphabeta";
+  const isMcts = params.algo === "mcts_heuristic" || params.algo === "mcts_random";
+
+  document.getElementById(`fieldDepth${s}`).hidden = !isDepth;
+  document.getElementById(`fieldIters${s}`).hidden = !isMcts;
+  document.getElementById(`fieldC${s}`).hidden = !isMcts;
+  document.getElementById(`tagCfg${s}`).textContent = formatSideShort(params);
+  return { params, isMcts };
+}
+
+function syncConfigUI() {
+  const mode = document.getElementById("gameMode").value;
+  const isAiVsAi = mode === "ai_vs_ai";
+  const showX = isAiVsAi || mode === "human_o";
+  const showO = isAiVsAi || mode === "human_x" || mode === "human_vs_human";
+
+  document.getElementById("cfgSideX").hidden = !showX;
+  document.getElementById("cfgSideO").hidden = !showO;
+
+  const pillO = document.getElementById("pillCfgO");
+  const titleO = document.getElementById("titleCfgO");
+  const labelO = document.getElementById("labelAlgoO");
+  if (mode === "human_vs_human") {
+    pillO.textContent = "AI";
+    pillO.className = "mark-pill is-neutral";
+    titleO.textContent = "Thuật toán gợi ý AI";
+    labelO.textContent = "Thuật toán gợi ý";
+  } else {
+    pillO.textContent = "O";
+    pillO.className = "mark-pill is-o";
+    titleO.textContent = isAiVsAi ? "Máy O (AI vs AI)" : "Máy O";
+    labelO.textContent = "Thuật toán bên O";
+  }
+  document.getElementById("titleCfgX").textContent = isAiVsAi ? "Máy X (AI vs AI)" : "Máy X";
+
+  const xInfo = syncSidePanel("X");
+  const oInfo = syncSidePanel("O");
+
+  const anyVisibleMcts = (showX && xInfo.isMcts) || (showO && oInfo.isMcts);
+  document.getElementById("uctFormulaNote").hidden = !anyVisibleMcts;
+
+  // Compact summary on the disclosure header
+  if (isAiVsAi) {
+    document.getElementById("configSummary").textContent =
+      `X: ${formatSideShort(xInfo.params)} | O: ${formatSideShort(oInfo.params)}`;
+  } else if (mode === "human_o") {
+    document.getElementById("configSummary").textContent = `X: ${formatSideShort(xInfo.params)}`;
+  } else {
+    document.getElementById("configSummary").textContent = formatSideShort(oInfo.params);
+  }
+
+  // One primary action per view
+  const btnAuto = document.getElementById("btnAuto");
+  const btnNew = document.getElementById("btnNew");
+  btnAuto.hidden = !isAiVsAi;
+  btnAuto.textContent = state.autoRunning ? "Tạm dừng" : "Chạy AI vs AI";
+  btnAuto.classList.toggle("btn-primary", isAiVsAi);
+  btnNew.classList.toggle("btn-primary", !isAiVsAi);
+
+  renderSideCard("X");
+  renderSideCard("O");
+}
+
+/* ============================================================================
+   Game Logic & Engine API Bridge
+   ============================================================================ */
 function isHumanTurn() {
   const mode = document.getElementById("gameMode").value;
   if (mode === "human_vs_human") return true;
@@ -448,74 +2646,107 @@ function isHumanTurn() {
   return false;
 }
 
-function buildSpec(mark) {
+function buildSpec(mark, forHint = false) {
   const mode = document.getElementById("gameMode").value;
-  const algo = (mode === "ai_vs_ai" && mark === "X")
-    ? document.getElementById("algoX").value
-    : document.getElementById("algoO").value;
+  let cfgSide = mark;
+  if (forHint) {
+    if (mode === "human_x" || mode === "human_vs_human") cfgSide = "O";
+    else if (mode === "human_o") cfgSide = "X";
+  }
+  const { algo, depth, iters, c } = getSideParams(cfgSide);
   if (algo === "random") return "random";
   if (algo === "minimax" || algo === "alphabeta") {
-    return `${algo}:${document.getElementById("abDepth").value}`;
+    return `${algo}:${depth}`;
   }
-  const iters = document.getElementById("mctsIters").value;
-  const c = document.getElementById("mctsC").value;
   return `${algo}:${iters}:${c}`;
 }
 
 async function postApi(url, payload) {
-  const resp = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-  return resp.json();
+  try {
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!resp.ok) {
+      showError(`Máy chủ phản hồi lỗi (${resp.status}). Kiểm tra tiến trình server và thử lại.`);
+      return { ok: false };
+    }
+    const data = await resp.json();
+    if (!data.ok) {
+      showError(data.error ? `Engine báo lỗi: ${data.error}` : "Yêu cầu không hợp lệ. Vui lòng thử lại.");
+    } else {
+      clearError();
+    }
+    return data;
+  } catch (_) {
+    showError("Không thể kết nối máy chủ engine. Kiểm tra tiến trình server và thử lại.");
+    return { ok: false };
+  }
 }
 
-function renderInspector(data) {
-  document.getElementById("lastAlgo").textContent = data.algo || "—";
-  document.getElementById("mMove").textContent = data.move ? `(${data.move[0]}, ${data.move[1]})` : "—";
-  document.getElementById("mNodes").textContent = data.nodes != null ? data.nodes.toLocaleString() : "—";
-  document.getElementById("mTime").textContent = data.time_ms != null ? `${data.time_ms.toFixed(1)} ms` : "—";
-
-  const tbody = document.getElementById("topMovesBody");
-  tbody.innerHTML = "";
-  const list = data.top_moves || [];
-  if (list.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);">Không có dữ liệu</td></tr>`;
-    return;
-  }
-  for (const item of list) {
-    const tr = document.createElement("tr");
-    const isMcts = item.visits > 0;
-    tr.innerHTML = `
-      <td>(${item.row}, ${item.col})</td>
-      <td>${isMcts ? item.visits : "—"}</td>
-      <td>${isMcts ? (item.win_rate * 100).toFixed(1) + "%" : item.eval.toFixed(0)}</td>
-      <td>${isMcts ? item.uct.toFixed(3) : "—"}</td>
-    `;
-    tbody.appendChild(tr);
-  }
+function recordMove({ mark, move, staticBefore, staticAfter, statusAfter, source, searchData }) {
+  const nativeEval = buildNativeEval({ mark, source, searchData, staticBefore, staticAfter });
+  state.moveLog.push({
+    index: state.moveLog.length + 1,
+    mark,
+    move,
+    staticEvalBefore: staticBefore,
+    staticEvalAfter: staticAfter,
+    statusAfter,
+    source,
+    searchData,
+    nativeEval
+  });
+  state.inspectedIndex = -1;
+  state.hintInspection = null;
 }
 
 async function onCellClick(r, c) {
   if (state.busy || state.status !== "ongoing" || !isHumanTurn()) return;
   if (state.board[r * BOARD_SIZE + c] !== ".") return;
 
-  state.history.push({ board: state.board, turn: state.turn, lastMove: state.lastMove });
-  setThinking(true, "Đang đánh...");
-  const data = await postApi("/api/apply", { board: state.board, row: r, col: c, mark: state.turn });
+  const movingMark = state.turn;
+  const prevStatic = state.staticEval;
+  const snapshot = {
+    board: state.board,
+    turn: state.turn,
+    lastMove: state.lastMove,
+    staticEval: state.staticEval
+  };
+
+  setThinking(true, "Đang ghi nước đi…");
+  const data = await postApi("/api/apply", { board: state.board, row: r, col: c, mark: movingMark });
   setThinking(false);
   if (!data.ok) return;
 
+  state.history.push(snapshot);
   state.board = data.board;
-  state.turn = state.turn === "X" ? "O" : "X";
+  state.turn = movingMark === "X" ? "O" : "X";
   state.status = data.status;
   state.winningLine = data.winning_line || [];
   state.lastMove = [r, c];
   state.hintMove = null;
-  updateEvalBar(data.static_eval || 0);
-  updateStatusUI();
+  state.previewMove = null;
+  state.staticEval = data.static_eval ?? 0;
+
+  recordMove({
+    mark: movingMark,
+    move: [r, c],
+    staticBefore: prevStatic,
+    staticAfter: state.staticEval,
+    statusAfter: state.status,
+    source: "human",
+    searchData: null
+  });
+
+  updatePositionUI();
+  renderMoveLog();
+  renderInspector();
   renderBoard();
+
+  const latest = state.moveLog[state.moveLog.length - 1];
+  announce(`${movingMark} đánh ô ${r}, ${c}. Đánh giá: ${latest.nativeEval.primaryText}.`);
 
   if (state.status === "ongoing" && !isHumanTurn() && document.getElementById("gameMode").value !== "ai_vs_ai") {
     await triggerAiMove();
@@ -524,107 +2755,172 @@ async function onCellClick(r, c) {
 
 async function triggerAiMove() {
   if (state.busy || state.status !== "ongoing") return;
-  const spec = buildSpec(state.turn);
-  state.history.push({ board: state.board, turn: state.turn, lastMove: state.lastMove });
-  setThinking(true, `AI (${state.turn}) đang tính...`);
-  const data = await postApi("/api/search", { board: state.board, mark: state.turn, spec });
+  const movingMark = state.turn;
+  const spec = buildSpec(movingMark);
+  const prevStatic = state.staticEval;
+  const snapshot = {
+    board: state.board,
+    turn: state.turn,
+    lastMove: state.lastMove,
+    staticEval: state.staticEval
+  };
+
+  setThinking(true, `AI (${movingMark}) đang tính…`);
+  const data = await postApi("/api/search", { board: state.board, mark: movingMark, spec });
   setThinking(false);
   if (!data.ok) return;
 
+  state.history.push(snapshot);
   state.board = data.board;
-  state.turn = state.turn === "X" ? "O" : "X";
+  state.turn = movingMark === "X" ? "O" : "X";
   state.status = data.status;
   state.winningLine = data.winning_line || [];
   state.lastMove = data.move;
   state.hintMove = null;
-  updateEvalBar(data.eval ?? data.static_eval ?? 0);
-  renderInspector(data);
-  updateStatusUI();
-  renderBoard();
-}
+  state.previewMove = null;
+  state.staticEval = data.static_eval ?? 0;
 
-function updateAutoBtn() {
-  const mode = document.getElementById("gameMode").value;
-  const btn = document.getElementById("btnAuto");
-  btn.style.display = mode === "ai_vs_ai" ? "inline-block" : "none";
-  btn.textContent = state.autoRunning ? "Tạm dừng" : "Chạy AI vs AI";
+  recordMove({
+    mark: movingMark,
+    move: data.move,
+    staticBefore: prevStatic,
+    staticAfter: state.staticEval,
+    statusAfter: state.status,
+    source: "ai",
+    searchData: data
+  });
+
+  updatePositionUI();
+  renderMoveLog();
+  renderInspector();
+  renderBoard();
+
+  const latest = state.moveLog[state.moveLog.length - 1];
+  announce(`AI ${movingMark} đánh ô ${data.move[0]}, ${data.move[1]}. Đánh giá: ${latest.nativeEval.primaryText}.`);
 }
 
 async function runAutoLoop() {
   while (state.autoRunning && state.status === "ongoing") {
     await triggerAiMove();
+    if (!state.autoRunning || state.status !== "ongoing") break;
     await new Promise(r => setTimeout(r, 250));
   }
   state.autoRunning = false;
-  updateAutoBtn();
+  syncConfigUI();
 }
 
 async function newGame() {
   state.autoRunning = false;
-  updateAutoBtn();
+  clearError();
   state.board = EMPTY_BOARD;
   state.turn = "X";
   state.status = "ongoing";
   state.winningLine = [];
   state.lastMove = null;
   state.hintMove = null;
+  state.previewMove = null;
+  state.staticEval = 0;
   state.history = [];
-  updateEvalBar(0);
-  updateStatusUI();
+  state.moveLog = [];
+  state.inspectedIndex = -1;
+  state.hintInspection = null;
+
+  syncConfigUI();
+  updatePositionUI();
+  renderMoveLog();
+  renderInspector();
   renderBoard();
-  document.getElementById("topMovesBody").innerHTML =
-    `<tr><td colspan="4" style="text-align:center;color:var(--muted);">Chưa có dữ liệu tìm kiếm</td></tr>`;
+  announce("Đã bắt đầu ván mới. Lượt đi: X.");
 
   if (!isHumanTurn() && document.getElementById("gameMode").value !== "ai_vs_ai") {
     await triggerAiMove();
   }
 }
 
+/* ============================================================================
+   Event Bindings
+   ============================================================================ */
+document.getElementById("btnTheme").addEventListener("click", toggleTheme);
+document.getElementById("btnDismissError").addEventListener("click", clearError);
 document.getElementById("btnNew").addEventListener("click", newGame);
+
 document.getElementById("gameMode").addEventListener("change", () => {
   state.autoRunning = false;
-  updateAutoBtn();
+  syncConfigUI();
   if (state.status === "ongoing" && !isHumanTurn() && document.getElementById("gameMode").value !== "ai_vs_ai") {
     triggerAiMove();
   }
 });
+
+["algoX", "depthX", "itersX", "cX", "algoO", "depthO", "itersO", "cO"].forEach(id => {
+  document.getElementById(id).addEventListener("change", syncConfigUI);
+  document.getElementById(id).addEventListener("input", syncConfigUI);
+});
+
 document.getElementById("btnAuto").addEventListener("click", () => {
   state.autoRunning = !state.autoRunning;
-  updateAutoBtn();
+  syncConfigUI();
   if (state.autoRunning) runAutoLoop();
 });
+
 document.getElementById("btnUndo").addEventListener("click", async () => {
   if (state.busy || state.history.length === 0) return;
   state.autoRunning = false;
-  updateAutoBtn();
+  syncConfigUI();
+
   const mode = document.getElementById("gameMode").value;
   const steps = (mode === "human_x" || mode === "human_o") && state.history.length >= 2 ? 2 : 1;
   let prev = null;
-  for (let i = 0; i < steps; i++) prev = state.history.pop();
+  for (let i = 0; i < steps; i++) {
+    prev = state.history.pop();
+    state.moveLog.pop();
+  }
   if (!prev) return;
+
   state.board = prev.board;
   state.turn = prev.turn;
   state.lastMove = prev.lastMove;
+  state.staticEval = prev.staticEval ?? 0;
   state.status = "ongoing";
   state.winningLine = [];
   state.hintMove = null;
+  state.previewMove = null;
+  state.inspectedIndex = -1;
+  state.hintInspection = null;
+
   const data = await postApi("/api/state", { board: state.board });
-  if (data.ok) updateEvalBar(data.static_eval || 0);
-  updateStatusUI();
+  if (data.ok) state.staticEval = data.static_eval ?? state.staticEval;
+
+  updatePositionUI();
+  renderMoveLog();
+  renderInspector();
   renderBoard();
-});
-document.getElementById("btnHint").addEventListener("click", async () => {
-  if (state.busy || state.status !== "ongoing") return;
-  const spec = buildSpec(state.turn);
-  setThinking(true, "Đang tìm gợi ý...");
-  const data = await postApi("/api/search", { board: state.board, mark: state.turn, spec });
-  setThinking(false);
-  if (!data.ok) return;
-  state.hintMove = data.move;
-  renderInspector(data);
-  renderBoard();
+  announce(`Đã đi lại ${steps} nước. Lượt đi: ${state.turn}.`);
 });
 
+document.getElementById("btnHint").addEventListener("click", async () => {
+  if (state.busy || state.status !== "ongoing") return;
+  const mark = state.turn;
+  const spec = buildSpec(mark, true);
+  setThinking(true, `Đang tìm gợi ý cho ${mark}…`);
+  const data = await postApi("/api/search", { board: state.board, mark, spec });
+  setThinking(false);
+  if (!data.ok) return;
+
+  state.hintMove = data.move;
+  state.hintInspection = { mark, data };
+  state.inspectedIndex = -1;
+  renderMoveLog();
+  renderInspector();
+  renderBoard();
+  announce(`Gợi ý cho ${mark}: ô ${data.move[0]}, ${data.move[1]}.`);
+});
+
+/* ============================================================================
+   Bootstrap
+   ============================================================================ */
+syncThemeButton();
+initBoardDOM();
 newGame();
 </script>
 </body>
